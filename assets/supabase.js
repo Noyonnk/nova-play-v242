@@ -201,11 +201,10 @@ window.__novaExpandCatalogInBackground = async function(onBatch) {
   setInterval(pollOnce, 3 * 60 * 1000);
 };
 
-// Live Global TMDB Search Hydrator — exposed globally so typing ANY movie/series/anime/actor
-// dynamically pulls from TMDB's 1M+ database and injects into NOVA PLAY's live catalog!
+// Live Global TMDB Search Hydrator — pulls matching movies/series/anime from TMDB into NOVA PLAY's live catalog
 window.__novaHydrateTmdbSearch = async function(query) {
   const q = String(query || '').trim();
-  if (q.length < 2) return { newVideos: [], newActors: [] };
+  if (q.length < 2) return { newVideos: [] };
   const store = await ensureCatalogInitialized();
   const [res1, res2] = await Promise.all([
     tmdbFetch('/search/multi', { query: q, page: 1, include_adult: 'false' }).catch(() => ({ results: [] })),
@@ -213,15 +212,8 @@ window.__novaHydrateTmdbSearch = async function(query) {
   ]);
 
   const newVideos = [];
-  const newActors = [];
   for (const r of [...(res1.results || []), ...(res2.results || [])]) {
-    if (r.media_type === 'person') {
-      const aRow = tmdbPersonToActorRow(r);
-      if (aRow) {
-        upsertActor(store, aRow, r.known_for || []);
-        newActors.push(aRow);
-      }
-    } else if (r.media_type === 'movie' || r.media_type === 'tv') {
+    if (r.media_type === 'movie' || r.media_type === 'tv') {
       const vRow = tmdbToNovaVideoRow(r, r.media_type);
       if (vRow) {
         upsertVideo(store, { ...vRow, is_verified_playable: false });
@@ -231,9 +223,7 @@ window.__novaHydrateTmdbSearch = async function(query) {
   }
   return {
     allVideos: Array.from(store.videosMap.values()),
-    allActors: Array.from(store.actorsMap.values()),
-    newVideos,
-    newActors
+    newVideos
   };
 };
 

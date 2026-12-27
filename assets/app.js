@@ -1,4 +1,4 @@
-import { supabase, fetchAllRows } from './supabase.js?v=v243';
+import { supabase, fetchAllRows } from './supabase.js?v=v246';
 window.__novaAppLoaded = true;
 
 function novaSlugify(text) {
@@ -1054,11 +1054,7 @@ function getFilteredVideos() {
     if (isVideo18Plus(v) && !unlocked) return false;
     if (q) {
       if (q.includes('18+') && !unlocked) return false;
-      const castNames = (videoActorsMap.get(String(v.id)) || [])
-        .filter(a => !isActor18Plus(a) || unlocked)
-        .map(a => a.name || '')
-        .join(' ');
-      const hay = `${v.title || ''} ${v.description || ''} ${v.category || ''} ${v.badge || ''} ${v.custom_badge || ''} ${castNames}`.toLowerCase();
+      const hay = `${v.title || ''} ${v.description || ''} ${v.category || ''} ${v.badge || ''} ${v.custom_badge || ''}`.toLowerCase();
       return hay.includes(q);
     }
     if (watchlistOnly) {
@@ -1094,9 +1090,8 @@ function renderSearchDropdown() {
     return;
   }
 
-  const matchedActors = getFilteredActorsForSearch(rawQ).slice(0, 5);
-  const matches = getFilteredVideos().slice(0, 6);
-  const totalFound = matchedActors.length + matches.length;
+  const matches = getFilteredVideos().slice(0, 8);
+  const totalFound = matches.length;
 
   dropdown.innerHTML = '';
   dropdown.hidden = false;
@@ -1109,38 +1104,9 @@ function renderSearchDropdown() {
   if (!totalFound) {
     const emptyRow = document.createElement('div');
     emptyRow.className = 'p-4 text-center text-xs text-on-surface-variant';
-    emptyRow.textContent = 'No matching Movies, TV Shows, or Actors found.';
+    emptyRow.textContent = 'No matching Movies or TV Shows found.';
     dropdown.append(emptyRow);
     return;
-  }
-
-  if (matchedActors.length > 0) {
-    const actorHeader = document.createElement('div');
-    actorHeader.className = 'px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-primary bg-[#0a0a0a] border-b border-white/10 flex items-center gap-1.5';
-    actorHeader.innerHTML = '<span class="material-symbols-outlined text-[13px]">theater_comedy</span><span>Actors &amp; Cast</span>';
-    dropdown.append(actorHeader);
-
-    matchedActors.forEach(a => {
-      const row = document.createElement('a');
-      row.href = actorUrlFor(a);
-      row.className = 'flex items-center gap-3 px-3.5 py-2 bg-[#141414] hover:bg-[#242424] border-b border-white/10 transition-colors no-underline group';
-      const roleLabel = a.gender === 'female' ? 'Actress' : 'Actor';
-      const catText = formatVideoGenres(a.category, 'Cinema Star');
-      row.innerHTML = `
-        <div class="w-10 h-10 rounded-full overflow-hidden bg-surface-container shrink-0 border border-primary-container/50 flex items-center justify-center">
-          ${a.photo_url
-            ? `<img src="${a.photo_url.replaceAll('"', '&quot;')}" alt="" class="w-full h-full object-cover">`
-            : `<span class="material-symbols-outlined text-primary text-lg">person</span>`
-          }
-        </div>
-        <div class="min-w-0 flex-1">
-          <h4 class="text-xs font-bold text-white group-hover:text-primary transition-colors truncate">${(a.name || 'Actor').replace(/[<>&]/g, '')}</h4>
-          <p class="text-[10px] text-on-surface-variant truncate mt-0.5">${catText.replace(/[<>&]/g, '')}</p>
-        </div>
-        <span class="px-2 py-0.5 rounded bg-primary-container/20 border border-primary-container/40 text-[9px] font-bold text-white uppercase shrink-0">${roleLabel}</span>
-      `;
-      dropdown.append(row);
-    });
   }
 
   if (matches.length > 0) {
@@ -1307,47 +1273,11 @@ function render() {
   }
 
   const list = getFilteredVideos();
-  const matchedActors = isSearching ? getFilteredActorsForSearch(rawQuery) : [];
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   if (currentPage > totalPages) currentPage = totalPages;
 
-  // Render matching Actors section above videoGrid when searching
   const searchActorsSection = $('searchActorsSection');
-  const searchActorsGrid = $('searchActorsGrid');
-  const searchActorsCount = $('searchActorsCount');
-  if (searchActorsSection && searchActorsGrid) {
-    if (isSearching && matchedActors.length > 0) {
-      searchActorsSection.hidden = false;
-      if (searchActorsCount) {
-        searchActorsCount.textContent = `${matchedActors.length} actor${matchedActors.length === 1 ? '' : 's'}`;
-      }
-      searchActorsGrid.innerHTML = '';
-      matchedActors.forEach(a => {
-        const cardA = document.createElement('a');
-        cardA.href = actorUrlFor(a);
-        cardA.className = 'group bg-[#181818] rounded-md border border-white/10 overflow-hidden hover:border-primary-container transition-all duration-300 w-28 sm:w-32 shrink-0 snap-start flex flex-col no-underline';
-        const roleTag = a.gender === 'female' ? 'ACTRESS' : 'ACTOR';
-        const catSub = formatVideoGenres(a.category, 'Cinema');
-        cardA.innerHTML = `
-          <div class="relative aspect-[3/4] w-full overflow-hidden bg-surface-container">
-            ${a.photo_url
-              ? `<img src="${a.photo_url.replaceAll('"', '&quot;')}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">`
-              : `<div class="w-full h-full flex items-center justify-center text-primary"><span class="material-symbols-outlined text-3xl">person</span></div>`
-            }
-            <span class="absolute top-1.5 left-1.5 bg-primary-container text-[8px] font-extrabold text-white px-1.5 py-0.5 rounded-sm uppercase">${roleTag}</span>
-          </div>
-          <div class="p-2">
-            <h4 class="text-xs font-bold text-white group-hover:text-primary transition-colors truncate">${(a.name || 'Actor').replace(/[<>&]/g, '')}</h4>
-            <p class="text-[10px] text-on-surface-variant truncate mt-0.5">${catSub.replace(/[<>&]/g, '')}</p>
-          </div>
-        `;
-        searchActorsGrid.append(cardA);
-      });
-    } else {
-      searchActorsSection.hidden = true;
-      searchActorsGrid.innerHTML = '';
-    }
-  }
+  if (searchActorsSection) searchActorsSection.hidden = true;
 
   if (viewMode === 'list') {
     grid.className = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5';
@@ -1364,7 +1294,7 @@ function render() {
 
     if (isSearching) {
       headingTitle.textContent = `Search Results: "${rawQuery}"`;
-      headingSub.textContent = `Found ${list.length} matching title${list.length === 1 ? '' : 's'}${matchedActors.length ? ` & ${matchedActors.length} actor${matchedActors.length === 1 ? '' : 's'}` : ''} on NOVA PLAY`;
+      headingSub.textContent = `Found ${list.length} matching title${list.length === 1 ? '' : 's'} on NOVA PLAY`;
     } else if (watchlistOnly) {
       headingTitle.textContent = 'My List (Saved Watchlist)';
       headingSub.textContent = 'Your personal bookmarked movies and series';
@@ -1400,7 +1330,7 @@ function render() {
     }
   }
 
-  if (empty) empty.hidden = list.length !== 0 || (isSearching && matchedActors.length > 0);
+  if (empty) empty.hidden = list.length !== 0;
   renderPagination(list.length);
 }
 
@@ -2147,7 +2077,6 @@ if (search) {
           if (res && Array.isArray(res.allVideos)) {
             videos = res.allVideos;
             rebuildSlugVideoIndex();
-            if (Array.isArray(res.allActors)) actorsList = res.allActors;
             if (search.value.trim() === qVal) {
               renderSearchDropdown();
               render();

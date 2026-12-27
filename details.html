@@ -534,7 +534,7 @@
         <div class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-white/75">
           <span class="material-symbols-outlined text-[18px]">search</span>
         </div>
-        <input name="q" class="w-full bg-black/80 text-white text-xs sm:text-[13px] pl-8 pr-3 py-1.5 rounded-sm border border-white/30 focus:border-white focus:outline-none focus:ring-0 transition-all placeholder:text-white/55" placeholder="Titles, people, genres" type="text"/>
+        <input name="q" class="w-full bg-black/80 text-white text-xs sm:text-[13px] pl-8 pr-3 py-1.5 rounded-sm border border-white/30 focus:border-white focus:outline-none focus:ring-0 transition-all placeholder:text-white/55" placeholder="Search movies, TV shows, genres" type="text"/>
       </form>
 
       <!-- Trailing Icon Actions -->
@@ -642,14 +642,14 @@
 
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v245').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v246').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-46')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-47')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/details.js?v=v245"></script>
-<script type="module" src="assets/maintenance.js?v=v245"></script>
+<script type="module" src="assets/details.js?v=v246"></script>
+<script type="module" src="assets/maintenance.js?v=v246"></script>
 </body>
 </html>
 

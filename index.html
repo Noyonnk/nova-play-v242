@@ -383,7 +383,7 @@
       <!-- Netflix Search Box -->
       <div id="searchWrap" class="relative flex-1 max-w-[185px] sm:max-w-[240px] md:max-w-[270px] min-w-0">
         <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-white/80 text-[18px] pointer-events-none">search</span>
-        <input id="searchInput" autocomplete="off" class="w-full bg-black/90 hover:bg-black focus:bg-black text-white placeholder-white/55 border border-white/30 focus:border-white rounded-sm pl-8 pr-3 py-1.5 text-xs sm:text-[13px] focus:outline-none focus:ring-0 transition-all" placeholder="Titles, people, genres" type="search">
+        <input id="searchInput" autocomplete="off" class="w-full bg-black/90 hover:bg-black focus:bg-black text-white placeholder-white/55 border border-white/30 focus:border-white rounded-sm pl-8 pr-3 py-1.5 text-xs sm:text-[13px] focus:outline-none focus:ring-0 transition-all" placeholder="Search movies, TV shows, genres" type="search">
         <div id="searchDropdown" hidden style="background-color: #141414 !important;" class="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 sm:w-96 nova-safe-dropdown-top sm:mt-2 z-[90] bg-[#141414] border border-white/25 rounded-md shadow-[0_28px_80px_rgba(0,0,0,0.98)] overflow-hidden max-h-[72vh] overflow-y-auto custom-scrollbar"></div>
       </div>
 
@@ -665,19 +665,6 @@
     <!-- Genre Category Pills Bar -->
     <div id="categoryPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2.5 mb-5"></div>
 
-    <!-- Matching Actors Section (Shown during Search) -->
-    <div id="searchActorsSection" hidden class="mb-6 pb-5 border-b border-white/10">
-      <div class="flex items-center justify-between mb-3">
-        <div class="flex items-center gap-2">
-          <span class="material-symbols-outlined text-[#E50914] text-lg">recent_actors</span>
-          <h3 class="text-sm sm:text-base font-bold text-white">People &amp; Cast Matching Search</h3>
-          <span id="searchActorsCount" class="px-2 py-0.5 rounded bg-[#E50914] text-white text-[10px] font-bold">0</span>
-        </div>
-        <a href="actors" class="text-xs font-semibold text-[#E50914] hover:underline">Explore All Cast →</a>
-      </div>
-      <div id="searchActorsGrid" class="flex items-stretch overflow-x-auto no-scrollbar gap-3 pb-1.5"></div>
-    </div>
-
     <!-- Netflix Responsive Poster Grid -->
     <div id="videoGrid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-3"></div>
 
@@ -799,21 +786,21 @@
     try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   }
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v245').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v246').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-46')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-47')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/app.js?v=v243"></script>
-<script type="module" src="assets/maintenance.js?v=v245"></script>
+<script type="module" src="assets/app.js?v=v246"></script>
+<script type="module" src="assets/maintenance.js?v=v246"></script>
 <script>
   // Self-healing watchdog: if a transient mobile/network drop aborts app.js module load, retry once cleanly
   setTimeout(function() {
     if (!window.__novaAppLoaded) {
       var s = document.createElement('script');
       s.type = 'module';
-      s.src = 'assets/app.js?v=v243&retry=' + Date.now();
+      s.src = 'assets/app.js?v=v246&retry=' + Date.now();
       document.body.appendChild(s);
     }
   }, 4500);
