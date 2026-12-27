@@ -45,8 +45,8 @@
   <!-- Material Symbols Outlined -->
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
   <!-- Multi-OTT Flagship Design System (Netflix, JioHotstar, Prime Video, Apple TV+) -->
-  <link rel="stylesheet" href="assets/ott-themes.css?v=v247"/>
-  <script src="assets/ott-themes.js?v=v247"></script>
+  <link rel="stylesheet" href="assets/ott-themes.css?v=v248"/>
+  <script src="assets/ott-themes.js?v=v248"></script>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
   <!-- HLS.js for TeraBox & M3U8 Full-Movie Streaming -->
@@ -645,14 +645,14 @@
 
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v247').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v248').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-48')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-49')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/details.js?v=v247"></script>
-<script type="module" src="assets/maintenance.js?v=v247"></script>
+<script type="module" src="assets/details.js?v=v248"></script>
+<script type="module" src="assets/maintenance.js?v=v248"></script>
 </body>
 </html>
 

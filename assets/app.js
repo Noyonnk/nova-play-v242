@@ -624,7 +624,7 @@ function createShelfPosterCard(v) {
   topBar.className = 'ott-card-top-badges absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1 z-10 pointer-events-none';
   topBar.innerHTML = `
     <div class="flex items-center gap-1 min-w-0">
-      <span class="w-4 h-4 rounded-[2px] bg-[#E50914] text-white font-netflix-display text-[11px] flex items-center justify-center shadow leading-none shrink-0">N</span>
+      <span class="ott-netflix-n-mark w-4 h-4 rounded-[2px] bg-[#E50914] text-white font-netflix-display text-[11px] flex items-center justify-center shadow leading-none shrink-0">N</span>
       ${badgeText ? `<span class="bg-[#E50914] text-white text-[7.5px] sm:text-[8px] px-1.5 py-0.5 rounded-[2px] font-extrabold uppercase tracking-wide shadow whitespace-nowrap truncate leading-none">${badgeText.replace(/[<>&]/g, '')}</span>` : ''}
     </div>
   `;
@@ -657,7 +657,7 @@ function createShelfPosterCard(v) {
       <span class="bg-black/80 text-[8px] font-bold text-white px-1 py-0.5 rounded-[2px] border border-white/25 whitespace-nowrap">${qualityTag}</span>
     `
     : `
-      <span class="bg-black/80 text-[8px] font-extrabold text-[#46d369] px-1.5 py-0.5 rounded-[2px] whitespace-nowrap">${matchText}</span>
+      <span class="ott-match-badge bg-black/80 text-[8px] font-extrabold text-[#46d369] px-1.5 py-0.5 rounded-[2px] whitespace-nowrap">${matchText}</span>
       <span class="bg-black/80 text-[8px] font-bold text-white px-1 py-0.5 rounded-[2px] border border-white/25 whitespace-nowrap">${qualityTag}</span>
     `;
   posterWrap.append(bottomBar);
@@ -693,11 +693,16 @@ function createTop10Card(v, rank) {
   rankNum.textContent = String(rank);
 
   const posterBox = document.createElement('div');
-  posterBox.className = 'relative z-10 w-24 sm:w-28 md:w-32 lg:w-36 aspect-[2/3] rounded-md overflow-hidden bg-[#181818] border border-white/15 shadow-[0_12px_30px_rgba(0,0,0,0.9)] group-hover:scale-105 group-hover:border-[#E50914] transition-all duration-300';
+  posterBox.className = 'ott-top10-frame relative z-10 w-24 sm:w-28 md:w-32 lg:w-36 aspect-[2/3] rounded-md overflow-hidden bg-[#181818] border border-white/15 shadow-[0_12px_30px_rgba(0,0,0,0.9)] group-hover:scale-105 group-hover:border-[#E50914] transition-all duration-300';
+
+  const t10Poster = v.thumbnail_url || '';
+  const t10Back = v.backdrop_url || t10Poster;
+  const activeOtt = window.NovaOTT?.getTheme?.() || 'netflix';
+  const t10Init = (activeOtt === 'prime' || activeOtt === 'appletv') ? (t10Back || t10Poster) : (t10Poster || t10Back);
 
   posterBox.innerHTML = `
-    ${v.thumbnail_url
-      ? `<img src="${v.thumbnail_url.replaceAll('"', '&quot;')}" alt="" loading="lazy" class="w-full h-full object-cover${isTempDown ? ' opacity-65' : ''}">`
+    ${t10Init
+      ? `<img src="${t10Init.replaceAll('"', '&quot;')}" data-poster-src="${t10Poster.replaceAll('"', '&quot;')}" data-backdrop-src="${t10Back.replaceAll('"', '&quot;')}" alt="" loading="lazy" class="w-full h-full object-cover${isTempDown ? ' opacity-65' : ''}">`
       : `<div class="w-full h-full flex items-center justify-center text-xs font-black text-[#E50914]">NOVA</div>`
     }
     <div class="absolute inset-0 bg-gradient-to-t from-black/95 via-black/25 to-black/20"></div>
@@ -709,12 +714,12 @@ function createTop10Card(v, rank) {
         </span>
       </div>
     ` : ''}
-    <span class="absolute top-1.5 left-1.5 w-4 h-4 rounded-[2px] bg-[#E50914] text-white font-netflix-display text-[11px] flex items-center justify-center shadow leading-none">N</span>
-    <span class="absolute top-1.5 right-1.5 bg-[#E50914] text-white text-[7px] font-black px-1.5 py-0.5 rounded-[2px] uppercase tracking-wider shadow whitespace-nowrap">TOP 10</span>
+    <span class="ott-netflix-n-mark absolute top-1.5 left-1.5 w-4 h-4 rounded-[2px] bg-[#E50914] text-white font-netflix-display text-[11px] flex items-center justify-center shadow leading-none">N</span>
+    <span class="ott-top10-badge absolute top-1.5 right-1.5 bg-[#E50914] text-white text-[7px] font-black px-1.5 py-0.5 rounded-[2px] uppercase tracking-wider shadow whitespace-nowrap">TOP 10</span>
     <div class="absolute bottom-1.5 left-1.5 right-1.5">
       <p class="text-[10px] sm:text-[11px] font-bold text-white truncate drop-shadow">${(v.title || 'Untitled').replace(/[<>&]/g, '')}</p>
       <div class="flex items-center justify-between gap-1 text-[8px] font-extrabold mt-0.5 leading-none">
-        <span class="${isTempDown ? 'text-amber-400' : 'text-[#46d369]'} whitespace-nowrap">${isTempDown ? 'DOWN' : `${compactMatch} Match`}</span>
+        <span class="ott-match-badge ${isTempDown ? 'text-amber-400' : 'text-[#46d369]'} whitespace-nowrap">${isTempDown ? 'DOWN' : `${compactMatch} Match`}</span>
         <span class="text-white/95 border border-white/30 bg-black/60 px-1 py-0.5 rounded-[2px] whitespace-nowrap">${compactQuality}</span>
       </div>
     </div>
@@ -998,22 +1003,33 @@ function card(v) {
   }
 
   const el = document.createElement('div');
-  el.className = 'group relative bg-[#181818] rounded-md border border-white/10 overflow-hidden poster-glow flex flex-col';
+  el.className = 'ott-grid-card group relative bg-[#181818] rounded-md border border-white/10 overflow-hidden poster-glow flex flex-col';
 
   const posterWrap = document.createElement('div');
-  posterWrap.className = 'relative aspect-[2/3] w-full overflow-hidden bg-[#101010]';
+  posterWrap.className = 'ott-card-frame relative aspect-[2/3] w-full overflow-hidden bg-[#101010]';
 
   const linkOverlay = document.createElement('a');
   linkOverlay.href = detailsHref;
   linkOverlay.className = 'block w-full h-full relative';
 
-  if (v.thumbnail_url) {
+  const posterSrc = v.thumbnail_url || '';
+  const backdropSrc = v.backdrop_url || posterSrc;
+  const activeOtt = window.NovaOTT?.getTheme?.() || 'netflix';
+  const useLandscapeNow = activeOtt === 'prime' || activeOtt === 'appletv';
+  const initialSrc = useLandscapeNow ? (backdropSrc || posterSrc) : (posterSrc || backdropSrc);
+
+  if (initialSrc) {
     const img = document.createElement('img');
-    img.src = v.thumbnail_url;
+    img.src = initialSrc;
+    if (posterSrc) img.setAttribute('data-poster-src', posterSrc);
+    if (backdropSrc) img.setAttribute('data-backdrop-src', backdropSrc);
     img.alt = v.title || '';
     img.loading = 'lazy';
     img.className = `w-full h-full object-cover group-hover:scale-105 transition-transform duration-500${isTempDown ? ' opacity-65' : ''}`;
-    img.onerror = () => img.remove();
+    img.onerror = () => {
+      if (posterSrc && img.src !== posterSrc) { img.src = posterSrc; return; }
+      img.remove();
+    };
     linkOverlay.append(img);
   } else {
     const ph = document.createElement('div');
@@ -1038,7 +1054,7 @@ function card(v) {
     linkOverlay.append(downOverlay);
   }
 
-  // Center Hover Play Icon (Desktop Netflix micro-interaction)
+  // Center Hover Play Icon
   const hoverPlay = document.createElement('div');
   hoverPlay.className = 'absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-black/35 pointer-events-none';
   hoverPlay.innerHTML = `
@@ -1049,15 +1065,15 @@ function card(v) {
   linkOverlay.append(hoverPlay);
   posterWrap.append(linkOverlay);
 
-  // Top Bar: Netflix "N" + Ribbon Badge + My List Bookmark Button
+  // Top Bar: Brand "N" + Ribbon Badge + My List Bookmark Button
   const topBar = document.createElement('div');
-  topBar.className = 'absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between z-10 pointer-events-none';
+  topBar.className = 'ott-card-top-badges absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between z-10 pointer-events-none';
 
   const leftCluster = document.createElement('div');
   leftCluster.className = 'flex items-center gap-1';
 
   const nMark = document.createElement('span');
-  nMark.className = 'w-4 h-4 rounded-[2px] bg-primary-container text-white font-headline-md font-black text-[9px] flex items-center justify-center shadow';
+  nMark.className = 'ott-netflix-n-mark w-4 h-4 rounded-[2px] bg-primary-container text-white font-headline-md font-black text-[9px] flex items-center justify-center shadow';
   nMark.textContent = 'N';
   leftCluster.append(nMark);
 
@@ -1093,14 +1109,14 @@ function card(v) {
 
   // Bottom Technical Pills inside Poster
   const bottomPills = document.createElement('div');
-  bottomPills.className = 'absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1 z-10 pointer-events-none';
+  bottomPills.className = 'ott-card-bottom-badges absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1 z-10 pointer-events-none';
   bottomPills.innerHTML = isTempDown
     ? `
       <span class="bg-amber-500/90 text-black text-[7.5px] font-black px-1.5 py-0.5 rounded-[2px] uppercase">TEMP DOWN</span>
       <span class="bg-black/80 text-[8px] font-bold text-white px-1 py-0.5 rounded-[2px] border border-white/25 uppercase">${qualityTag}</span>
     `
     : `
-      <span class="bg-black/80 text-[8px] font-extrabold text-[#46d369] px-1.5 py-0.5 rounded-[2px] border border-white/10">${v.is_coming_soon ? 'COMING SOON' : matchText}</span>
+      <span class="ott-match-badge bg-black/80 text-[8px] font-extrabold text-[#46d369] px-1.5 py-0.5 rounded-[2px] border border-white/10">${v.is_coming_soon ? 'COMING SOON' : matchText}</span>
       <span class="bg-black/80 text-[8px] font-bold text-white px-1 py-0.5 rounded-[2px] border border-white/25 uppercase">${qualityTag}</span>
     `;
   posterWrap.append(bottomPills);
@@ -1115,6 +1131,7 @@ function card(v) {
       <span class="truncate pr-1">${genreDisplay}</span>
       <span class="shrink-0 font-semibold text-white/75">${year}</span>
     </div>
+    <span class="ott-prime-included"><span class="material-symbols-outlined text-[12px]">check_circle</span>Included with NOVA</span>
   `;
 
   el.append(posterWrap, info);
@@ -1451,8 +1468,8 @@ function renderHistory() {
 
     cardEl.innerHTML = `
       <a href="${detailsHref}" class="relative aspect-video w-full overflow-hidden bg-surface-container block">
-        ${v.thumbnail_url
-          ? `<img src="${v.thumbnail_url.replaceAll('"', '&quot;')}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">`
+        ${(v.backdrop_url || v.thumbnail_url)
+          ? `<img src="${(v.backdrop_url || v.thumbnail_url).replaceAll('"', '&quot;')}" alt="" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">`
           : `<div class="w-full h-full flex items-center justify-center text-[9px] text-primary-container font-bold">NOVA</div>`
         }
         <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent"></div>
@@ -1497,7 +1514,7 @@ function renderHistory() {
   });
 }
 
-// Render Netflix Billboard Hero Section (Desktop Widescreen + Mobile Framed Vertical Poster Card)
+// Render Billboard Hero Section (Adapts structurally for Netflix, JioHotstar, Prime Video & Apple TV+)
 function renderFeatured() {
   let list = videos.filter(v => v.is_featured && !isVideo18Plus(v) && !v.is_temporarily_down).slice(0, 8);
   if (!list.length) {
@@ -1519,7 +1536,7 @@ function renderFeatured() {
   const nav = $('heroSliderNav');
   const switchers = $('heroQuickSwitchers');
 
-  // Mobile Framed Card Elements
+  // Mobile Hero Elements
   const heroMobilePoster = $('heroMobilePoster');
   const heroMobileEyebrow = $('heroMobileEyebrow');
   const heroMobileTitle = $('heroMobileTitle');
@@ -1562,7 +1579,12 @@ function renderFeatured() {
     const deskBg = (v.backdrop_url || v.thumbnail_url).replaceAll('"', '%22');
     const mobBg = (v.thumbnail_url || v.backdrop_url).replaceAll('"', '%22');
     if (heroBg) heroBg.style.backgroundImage = `url("${deskBg}")`;
-    if (heroMobilePoster) heroMobilePoster.style.backgroundImage = `url("${mobBg}")`;
+    if (heroMobilePoster) {
+      heroMobilePoster.setAttribute('data-poster-bg', mobBg);
+      heroMobilePoster.setAttribute('data-backdrop-bg', deskBg);
+      const activeOtt = window.NovaOTT?.getTheme?.() || 'netflix';
+      heroMobilePoster.style.backgroundImage = `url("${activeOtt === 'prime' ? deskBg : mobBg}")`;
+    }
   }
 
   if (heroBadges) {

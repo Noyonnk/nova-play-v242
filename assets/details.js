@@ -708,7 +708,7 @@ async function load() {
           <!-- Center Netflix Play Overlay + Widescreen Billboard Preview Vignette -->
           <div id="playerCenterOverlay" class="absolute inset-0 z-[18] flex items-center justify-center bg-gradient-to-t from-[#141414] via-black/35 to-black/30 group-hover:via-black/20 transition-all cursor-pointer">
             <div class="absolute top-3 left-3 sm:top-5 sm:left-6 flex items-center gap-2 pointer-events-none">
-              <span class="w-5 h-5 sm:w-6 sm:h-6 rounded-[2px] bg-[#E50914] text-white font-novaplay-display text-sm sm:text-base flex items-center justify-center shadow">N</span>
+              <span class="ott-netflix-n-mark w-5 h-5 sm:w-6 sm:h-6 rounded-[2px] bg-[#E50914] text-white font-novaplay-display text-sm sm:text-base flex items-center justify-center shadow">N</span>
               <span class="text-[10px] sm:text-xs font-bold tracking-[0.25em] text-white/90 uppercase drop-shadow">${hasSeasons ? 'SERIES' : 'FILM'}</span>
             </div>
 
@@ -1098,7 +1098,7 @@ async function load() {
       </div>
 
       <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 mb-3 text-xs">
-        <span class="font-extrabold text-[#46d369] text-sm">${matchPct}% Match</span>
+        <span class="ott-match-badge font-extrabold text-[#46d369] text-sm">${matchPct}% Match</span>
         <span class="text-white/90 font-bold">${escapeHTML(releaseYear)}</span>
         <span class="px-1.5 py-0.5 rounded-[2px] bg-white/15 border border-white/25 text-[10px] font-bold text-white">TV-MA</span>
         ${hasSeasons
@@ -1793,15 +1793,19 @@ async function load() {
       scannerIconEl.textContent = phase === 'matched' ? 'check_circle' : phase === 'failed' ? 'cancel' : m.icon;
       scannerIconEl.style.color = phase === 'matched' ? '#46d369' : phase === 'failed' ? '#f87171' : '#ffffff';
     }
+    const ottAccent = (() => {
+      try { return getComputedStyle(document.documentElement).getPropertyValue('--ott-accent').trim() || '#E50914'; }
+      catch { return '#E50914'; }
+    })();
     if (scannerDotEl) {
-      scannerDotEl.style.backgroundColor = phase === 'matched' ? '#46d369' : phase === 'failed' ? '#ef4444' : '#E50914';
-      scannerDotEl.style.boxShadow = phase === 'matched' ? '0 0 10px #46d369' : '0 0 10px #E50914';
+      scannerDotEl.style.backgroundColor = phase === 'matched' ? '#46d369' : phase === 'failed' ? '#ef4444' : ottAccent;
+      scannerDotEl.style.boxShadow = phase === 'matched' ? '0 0 10px #46d369' : `0 0 10px ${ottAccent}`;
     }
     if (scannerSonarEl) {
       scannerSonarEl.style.borderColor = phase === 'matched' ? 'rgba(70,211,105,0.75)' : phase === 'failed' ? 'rgba(239,68,68,0.65)' : `${m.color}88`;
     }
     if (scannerOrbitOuterEl) {
-      scannerOrbitOuterEl.style.borderTopColor = phase === 'matched' ? '#46d369' : phase === 'failed' ? '#ef4444' : m.color;
+      scannerOrbitOuterEl.style.borderTopColor = phase === 'matched' ? '#46d369' : phase === 'failed' ? '#ef4444' : ottAccent;
       scannerOrbitOuterEl.style.borderRightColor = phase === 'matched' ? 'rgba(70,211,105,0.5)' : 'rgba(255,255,255,0.22)';
       scannerOrbitOuterEl.style.animationPlayState = phase === 'matched' ? 'paused' : 'running';
     }
@@ -1841,7 +1845,7 @@ async function load() {
         scannerBarFillEl.style.width = `${pct}%`;
         scannerBarFillEl.style.background = phase === 'failed'
           ? 'linear-gradient(90deg, #dc2626, #f87171)'
-          : `linear-gradient(90deg, #E50914, ${m.color}, #ffffff)`;
+          : `linear-gradient(90deg, ${ottAccent}, ${m.color}, #ffffff)`;
       }
     }
     if (scannerBeamEl) scannerBeamEl.hidden = phase === 'matched';
