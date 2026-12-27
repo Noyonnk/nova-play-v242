@@ -3811,6 +3811,10 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+process.on('unhandledRejection', (err) => {
+  console.warn('[NOVA Server] Unhandled rejection:', err?.message || err);
+});
+
 server.listen(PORT, () => {
   console.log(`NOVA PLAY v158 WORKING-SOURCE-FIRST AUTO-STREAM server running at http://localhost:${PORT}/`);
   // Built-in 5-min provider health & 30-min auto-upload watchdog while container is awake

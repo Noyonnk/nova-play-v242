@@ -473,8 +473,36 @@ function sanitizeForFirestore(obj) {
   return out;
 }
 
+function hasGcpCredentialsOrRuntime() {
+  if (process.env.NOVA_FORCE_FIRESTORE === '1') return true;
+  if (
+    process.env.GOOGLE_APPLICATION_CREDENTIALS ||
+    process.env.FIRESTORE_EMULATOR_HOST ||
+    process.env.K_SERVICE ||
+    process.env.CLOUD_RUN_JOB ||
+    process.env.GAE_ENV ||
+    process.env.FUNCTION_TARGET ||
+    process.env.GOOGLE_CLOUD_PROJECT
+  ) {
+    return true;
+  }
+  const homeDir = process.env.HOME || '';
+  if (homeDir && fs.existsSync(path.join(homeDir, '.config', 'gcloud', 'application_default_credentials.json'))) {
+    return true;
+  }
+  const appData = process.env.APPDATA || '';
+  if (appData && fs.existsSync(path.join(appData, 'gcloud', 'application_default_credentials.json'))) {
+    return true;
+  }
+  return false;
+}
+
 function initNamedFirestore(firebaseConfigPath) {
   try {
+    if (!hasGcpCredentialsOrRuntime()) {
+      console.log('[NOVA Firestore] No GCP credentials/runtime detected — running in local catalog mode.');
+      return { db: null, dbName: '' };
+    }
     if (!firebaseConfigPath || !fs.existsSync(firebaseConfigPath)) return { db: null, dbName: '' };
     const cfg = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf8'));
     const projectId = String(cfg?.projectId || '').trim();
@@ -1231,7 +1259,7 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
     },
     async findItemBySlug(rawSlug) {
       // Never block HTML delivery on cold Firestore sync; wait at most 450ms if DB isn't loaded yet
-      if (!dbLoaded) {
+      if (db && !dbConnected) {
         await Promise.race([
           ensureDbLoaded().catch(() => {}),
           new Promise((r) => setTimeout(r, 450))
@@ -1256,7 +1284,7 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
       return null;
     },
     async findItemById(mediaType, id) {
-      if (!dbLoaded) {
+      if (db && !dbConnected) {
         await Promise.race([
           ensureDbLoaded().catch(() => {}),
           new Promise((r) => setTimeout(r, 450))
