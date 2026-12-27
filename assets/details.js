@@ -1077,17 +1077,16 @@ async function load() {
     </div>
 
     <!-- ==================== 4A. SEASONS & EPISODES HUB ==================== -->
-    <section id="seasons-hub" class="py-6 max-w-6xl mx-auto px-4 sm:px-6 md:px-8" ${hasSeasons ? '' : 'hidden'}>
-      <div class="space-y-5">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
-          <div>
-            <h2 id="seasonsHubTitle" class="text-base sm:text-lg font-bold text-white">Episodes</h2>
-            <p class="text-xs text-[#b3b3b3]">Select any season &amp; episode to stream instantly in NOVA PLAY Custom Player</p>
-          </div>
-          <div id="seasonTabsHost" class="flex flex-wrap items-center gap-2"></div>
+    <section id="seasons-hub" class="py-5 max-w-6xl mx-auto px-4 sm:px-6 md:px-8" ${hasSeasons ? '' : 'hidden'}>
+      <div class="space-y-3">
+        <div class="flex items-center justify-between gap-3 pb-2.5 border-b border-white/10">
+          <div id="seasonTabsHost" class="flex items-center gap-2 min-w-0"></div>
+          <span id="seasonsHubTitle" class="text-xs font-bold text-[#a3a3a3] shrink-0">Episodes</span>
         </div>
 
-        <div id="episodesGridHost" class="flex flex-col divide-y divide-white/10"></div>
+        <div id="episodeRangeHost" hidden class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"></div>
+
+        <div id="episodesGridHost" class="flex flex-col divide-y divide-white/[0.08]"></div>
       </div>
     </section>
 
@@ -1282,6 +1281,7 @@ async function load() {
   let upNextCountdownTimer = null;
   let upNextTarget = null;
   let switchToEpisodeFn = null;
+  let syncPrevNextStageButtonsFn = null;
   let refreshInPlayerDrawerFn = null;
   let hasPlayedCurrentMount = false;
   let selectedQualityVal = '-1';
@@ -2329,6 +2329,30 @@ async function load() {
   });
 
   // 6. SKIP INTRO (+85s Anime / +30s TV Series) + NETFLIX AUTO-NEXT EPISODE COUNTDOWN & PRE-WARM
+  const computePrevEpisodeInfo = () => {
+    if (!hasSeasons) return null;
+    const curEps = seasonEpisodesCache.get(activeSeason) || loadedSeasonEpisodes || [];
+    const curIdx = curEps.findIndex(ep => Number(ep.episode_number) === Number(activeEpisode));
+    if (curIdx > 0) {
+      const prevEp = curEps[curIdx - 1];
+      return { season: activeSeason, episode: Number(prevEp.episode_number) };
+    }
+    if (activeEpisode > 1) {
+      return { season: activeSeason, episode: activeEpisode - 1 };
+    }
+    const curSeasonIdx = validSeasons.findIndex(s => Number(s.season_number) === Number(activeSeason));
+    if (curSeasonIdx > 0) {
+      const prevSeasonObj = validSeasons[curSeasonIdx - 1];
+      const prevSeasonNum = Number(prevSeasonObj.season_number);
+      const cachedPrev = seasonEpisodesCache.get(prevSeasonNum);
+      const lastEp = cachedPrev && cachedPrev.length
+        ? Number(cachedPrev[cachedPrev.length - 1].episode_number)
+        : Math.max(1, Number(prevSeasonObj.episode_count || 1));
+      return { season: prevSeasonNum, episode: lastEp };
+    }
+    return null;
+  };
+
   const computeNextEpisodeInfo = () => {
     if (!hasSeasons) return null;
     const curEps = seasonEpisodesCache.get(activeSeason) || loadedSeasonEpisodes || [];
@@ -4636,6 +4660,8 @@ async function load() {
       try { localStorage.setItem(epMemKey, JSON.stringify({ s: activeSeason, e: activeEpisode })); } catch {}
       if ($('activeEpStageLabel')) $('activeEpStageLabel').textContent = `Season ${activeSeason} • Episode ${activeEpisode}`;
       if ($('primaryPlayBtnLabel')) $('primaryPlayBtnLabel').textContent = `Play S${activeSeason}:E${activeEpisode}`;
+      if (topTitleEl) topTitleEl.textContent = `${title} • S${activeSeason}:E${activeEpisode}`;
+      if (syncPrevNextStageButtonsFn) syncPrevNextStageButtonsFn();
       if (refreshInPlayerDrawerFn) refreshInPlayerDrawerFn();
     }
 
@@ -4899,12 +4925,59 @@ async function load() {
   // ==================== TV SEASONS, AUTHENTIC NETFLIX EPISODES & IN-PLAYER FULLSCREEN DRAWER ====================
   if (hasSeasons) {
     const seasonTabsHost = $('seasonTabsHost');
+    const episodeRangeHost = $('episodeRangeHost');
     const episodesGridHost = $('episodesGridHost');
     const seasonsHubTitle = $('seasonsHubTitle');
     const drawerSeasonTabs = $('drawerSeasonTabs');
     const drawerEpisodesList = $('drawerEpisodesList');
     let viewingSeason = activeSeason;
     let drawerViewingSeason = activeSeason;
+    let activeRangeIdx = 0;
+    const EP_RANGE_CHUNK = 30;
+
+    const getEpProgress = (sNum, epNum) => {
+      try {
+        const raw = localStorage.getItem(`nova_watch_pos_${virtualId}_s${sNum}_e${epNum}`);
+        if (raw) {
+          const p = JSON.parse(raw);
+          const cur = Number(p?.cur || 0);
+          const dur = Number(p?.dur || 0);
+          if (cur > 3 && dur > 30) {
+            return { pct: Math.min(100, Math.max(0, Math.round((cur / dur) * 100))), cur, dur };
+          }
+        }
+      } catch {}
+      try {
+        const map = JSON.parse(localStorage.getItem('nova_watch_progress_map_v1') || '{}');
+        const rec = map[String(virtualId)];
+        if (rec && Number(rec.s) === Number(sNum) && Number(rec.e) === Number(epNum)) {
+          const cur = Number(rec.cur || 0);
+          const dur = Number(rec.dur || 0);
+          if (cur > 3 && dur > 30) {
+            return { pct: Math.min(100, Math.max(0, Math.round((cur / dur) * 100))), cur, dur };
+          }
+        }
+      } catch {}
+      return { pct: 0, cur: 0, dur: 0 };
+    };
+
+    const syncPrevNextStageButtons = () => {
+      const prevBtn = $('prevEpStageBtn');
+      const nextBtn = $('nextEpStageBtn');
+      const hasPrev = Boolean(computePrevEpisodeInfo());
+      const hasNext = Boolean(computeNextEpisodeInfo());
+      if (prevBtn) {
+        prevBtn.disabled = !hasPrev;
+        prevBtn.classList.toggle('opacity-40', !hasPrev);
+        prevBtn.classList.toggle('pointer-events-none', !hasPrev);
+      }
+      if (nextBtn) {
+        nextBtn.disabled = !hasNext;
+        nextBtn.classList.toggle('opacity-40', !hasNext);
+        nextBtn.classList.toggle('pointer-events-none', !hasNext);
+      }
+    };
+    syncPrevNextStageButtonsFn = syncPrevNextStageButtons;
 
     const fetchSeasonEpisodesCached = async (sNum) => {
       if (seasonEpisodesCache.has(sNum)) return seasonEpisodesCache.get(sNum);
@@ -4951,14 +5024,16 @@ async function load() {
         const isNow = drawerViewingSeason === Number(activeSeason) && epNum === Number(activeEpisode);
         const still = IMG.still(ep.still_path, 'w500') || previewStillUrl;
         const dur = ep.runtime ? `${ep.runtime}m` : '';
+        const prog = getEpProgress(drawerViewingSeason, epNum);
         const item = document.createElement('button');
         item.type = 'button';
         item.className = `w-full flex items-center gap-2.5 p-1.5 rounded-md text-left transition-colors cursor-pointer ${isNow ? 'bg-[#E50914]/25 border border-[#E50914]/70' : 'bg-white/[0.04] hover:bg-white/12 border border-transparent'}`;
         item.innerHTML = `
           <div class="relative w-20 aspect-video rounded overflow-hidden bg-black shrink-0 border border-white/10">
             <img src="${escapeHTML(still)}" alt="" loading="lazy" class="w-full h-full object-cover"/>
-            <span class="absolute bottom-0.5 left-0.5 px-1 rounded-sm bg-black/85 text-[9px] font-black text-white">E${epNum}</span>
+            <span class="absolute bottom-1 left-0.5 px-1 rounded-sm bg-black/85 text-[9px] font-black text-white">E${epNum}</span>
             ${isNow ? `<span class="absolute inset-0 bg-black/45 flex items-center justify-center"><span class="material-symbols-outlined text-[#E50914] text-lg">equalizer</span></span>` : ''}
+            ${prog.pct > 2 ? `<div class="absolute bottom-0 inset-x-0 h-[2.5px] bg-white/25"><div class="h-full bg-[#E50914]" style="width:${prog.pct}%"></div></div>` : ''}
           </div>
           <div class="min-w-0 flex-1">
             <div class="flex items-center justify-between gap-1">
@@ -5007,27 +5082,66 @@ async function load() {
       });
     }
 
+    const renderSeasonSelector = () => {
+      if (!seasonTabsHost) return;
+      seasonTabsHost.innerHTML = '';
+      if (validSeasons.length <= 1) {
+        const s0 = validSeasons[0];
+        const label = document.createElement('h2');
+        label.className = 'text-sm sm:text-base font-extrabold text-white tracking-tight';
+        label.textContent = s0?.name || `Season ${viewingSeason}`;
+        seasonTabsHost.appendChild(label);
+        return;
+      }
+      const wrap = document.createElement('div');
+      wrap.className = 'relative inline-flex items-center';
+      const sel = document.createElement('select');
+      sel.id = 'seasonDropdownSelect';
+      sel.setAttribute('aria-label', 'Select Season');
+      sel.className = 'appearance-none bg-[#222222] hover:bg-[#2c2c2c] border border-white/20 focus:border-[#E50914] focus:outline-none rounded-md pl-3.5 pr-9 py-2 text-xs sm:text-sm font-extrabold text-white cursor-pointer transition-colors';
+      validSeasons.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = String(s.season_number);
+        opt.className = 'bg-[#181818] text-white';
+        const cnt = Number(s.episode_count || 0);
+        opt.textContent = `${s.name || `Season ${s.season_number}`}${cnt > 0 ? ` (${cnt} Ep${cnt === 1 ? '' : 's'})` : ''}`;
+        if (Number(s.season_number) === viewingSeason) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      sel.addEventListener('change', () => {
+        loadSeason(Number(sel.value) || 1);
+      });
+      const chev = document.createElement('span');
+      chev.className = 'material-symbols-outlined text-base text-white/80 pointer-events-none absolute right-2.5';
+      chev.textContent = 'expand_more';
+      wrap.appendChild(sel);
+      wrap.appendChild(chev);
+      seasonTabsHost.appendChild(wrap);
+    };
+
     const loadSeason = async (sNum) => {
       viewingSeason = Number(sNum) || 1;
-      seasonTabsHost.innerHTML = '';
-      validSeasons.forEach(s => {
-        const isAct = Number(s.season_number) === viewingSeason;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = isAct
-          ? 'px-3.5 py-1.5 rounded bg-[#E50914] text-white text-xs font-extrabold shadow transition-all cursor-pointer'
-          : 'px-3.5 py-1.5 rounded bg-[#181818] hover:bg-[#262626] border border-white/15 text-[#e5e5e5] text-xs font-bold transition-all cursor-pointer';
-        btn.textContent = s.name || `Season ${s.season_number}`;
-        btn.onclick = () => loadSeason(s.season_number);
-        seasonTabsHost.appendChild(btn);
-      });
-
+      renderSeasonSelector();
+      if (episodeRangeHost) {
+        episodeRangeHost.innerHTML = '';
+        episodeRangeHost.hidden = true;
+      }
       episodesGridHost.innerHTML = `<div class="py-8 text-center text-xs text-[#808080]">Loading Season ${viewingSeason} episodes…</div>`;
       try {
         loadedSeasonEpisodes = await fetchSeasonEpisodesCached(viewingSeason);
-        const sObj = validSeasons.find(s => Number(s.season_number) === viewingSeason);
-        if (seasonsHubTitle) seasonsHubTitle.textContent = `${sObj?.name || `Season ${viewingSeason}`} (${loadedSeasonEpisodes.length} Episodes)`;
+        const totalInSeason = loadedSeasonEpisodes.length;
+        if (seasonsHubTitle) {
+          seasonsHubTitle.textContent = `${totalInSeason} Episode${totalInSeason === 1 ? '' : 's'}`;
+        }
+        // Auto-select the range containing the active episode for long seasons (>30 eps)
+        if (viewingSeason === Number(activeSeason) && totalInSeason > EP_RANGE_CHUNK) {
+          const activeIdx = loadedSeasonEpisodes.findIndex(e => Number(e.episode_number) === Number(activeEpisode));
+          activeRangeIdx = activeIdx >= 0 ? Math.floor(activeIdx / EP_RANGE_CHUNK) : 0;
+        } else {
+          activeRangeIdx = 0;
+        }
         renderEpisodesList();
+        syncPrevNextStageButtons();
       } catch {
         episodesGridHost.innerHTML = `<div class="py-8 text-center text-xs text-error">Could not load Season ${viewingSeason} episodes.</div>`;
       }
@@ -5035,43 +5149,100 @@ async function load() {
 
     const renderEpisodesList = () => {
       episodesGridHost.innerHTML = '';
-      loadedSeasonEpisodes.forEach(ep => {
+      const total = loadedSeasonEpisodes.length;
+
+      // Compact range switcher for long anime/series (>30 episodes per season)
+      if (episodeRangeHost) {
+        if (total > EP_RANGE_CHUNK) {
+          const rangeCount = Math.ceil(total / EP_RANGE_CHUNK);
+          if (activeRangeIdx >= rangeCount) activeRangeIdx = 0;
+          episodeRangeHost.hidden = false;
+          episodeRangeHost.innerHTML = '';
+          for (let r = 0; r < rangeCount; r++) {
+            const startEp = loadedSeasonEpisodes[r * EP_RANGE_CHUNK]?.episode_number ?? (r * EP_RANGE_CHUNK + 1);
+            const endEp = loadedSeasonEpisodes[Math.min(total - 1, (r + 1) * EP_RANGE_CHUNK - 1)]?.episode_number ?? Math.min(total, (r + 1) * EP_RANGE_CHUNK);
+            const rBtn = document.createElement('button');
+            rBtn.type = 'button';
+            const isAct = r === activeRangeIdx;
+            rBtn.className = isAct
+              ? 'px-2.5 py-1 rounded bg-[#E50914] text-white text-[11px] font-extrabold shrink-0 cursor-pointer'
+              : 'px-2.5 py-1 rounded bg-[#1f1f1f] hover:bg-[#2c2c2c] border border-white/15 text-white/80 text-[11px] font-bold shrink-0 cursor-pointer';
+            rBtn.textContent = `${startEp}–${endEp}`;
+            rBtn.onclick = () => {
+              activeRangeIdx = r;
+              renderEpisodesList();
+            };
+            episodeRangeHost.appendChild(rBtn);
+          }
+        } else {
+          episodeRangeHost.hidden = true;
+          episodeRangeHost.innerHTML = '';
+        }
+      }
+
+      const slice = total > EP_RANGE_CHUNK
+        ? loadedSeasonEpisodes.slice(activeRangeIdx * EP_RANGE_CHUNK, (activeRangeIdx + 1) * EP_RANGE_CHUNK)
+        : loadedSeasonEpisodes;
+
+      slice.forEach(ep => {
         const epNum = Number(ep.episode_number);
         const isCurrent = viewingSeason === Number(activeSeason) && epNum === Number(activeEpisode);
         const still = IMG.still(ep.still_path, 'w500') || previewStillUrl;
-        const dur = ep.runtime ? `${ep.runtime}m` : '45m';
+        const dur = ep.runtime ? `${ep.runtime}m` : '';
+        const prog = getEpProgress(viewingSeason, epNum);
+        const isWatched = !isCurrent && prog.pct >= 90;
+        const isInProgress = !isCurrent && prog.pct > 2 && prog.pct < 90;
+        const cleanTitle = ep.name && ep.name.toLowerCase() !== `episode ${epNum}`
+          ? `${epNum}. ${ep.name}`
+          : `Episode ${epNum}`;
+        const overviewText = ep.overview ? ep.overview.trim() : '';
 
         const row = document.createElement('div');
-        row.className = `group flex flex-col sm:flex-row sm:items-center gap-3.5 py-4 px-2 sm:px-3 rounded transition-colors cursor-pointer ${isCurrent ? 'bg-[#E50914]/15 border-l-4 border-[#E50914]' : 'hover:bg-[#1c1c1c]'}`;
+        row.setAttribute('role', 'button');
+        row.setAttribute('tabindex', '0');
+        row.className = `group py-3 px-2.5 sm:px-3.5 rounded-lg transition-colors cursor-pointer border-l-[3px] ${
+          isCurrent
+            ? 'bg-[#E50914]/[0.12] border-[#E50914]'
+            : 'border-transparent hover:bg-white/[0.04] active:bg-white/[0.08]'
+        }`;
+
         row.innerHTML = `
-          <div class="flex items-center gap-3 sm:w-52 shrink-0">
-            <span class="text-base sm:text-xl font-bold ${isCurrent ? 'text-[#E50914]' : 'text-[#808080]'} w-7 text-center shrink-0">${epNum}</span>
-            <div class="relative aspect-video flex-1 sm:w-40 rounded overflow-hidden bg-[#181818] border border-white/10 shrink-0">
-              <img src="${escapeHTML(still)}" alt="${escapeHTML(ep.name || `Episode ${epNum}`)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"/>
-              <div class="absolute inset-0 bg-black/35 group-hover:bg-black/15 flex items-center justify-center transition-all">
-                <span class="w-9 h-9 rounded-full ${isCurrent ? 'bg-[#E50914]' : 'bg-black/75 border border-white/60'} text-white flex items-center justify-center">
-                  <span class="material-symbols-outlined text-lg" style="font-variation-settings: 'FILL' 1;">${isCurrent ? 'equalizer' : 'play_arrow'}</span>
+          <div class="flex items-center gap-3 sm:gap-4">
+            <div class="relative w-[124px] sm:w-[168px] aspect-video rounded-md overflow-hidden bg-[#181818] border ${isCurrent ? 'border-[#E50914]/75' : 'border-white/10'} shrink-0">
+              <img src="${escapeHTML(still)}" alt="${escapeHTML(cleanTitle)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"/>
+              <div class="absolute inset-0 bg-black/30 group-hover:bg-black/15 flex items-center justify-center transition-colors">
+                <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-full ${isCurrent ? 'bg-[#E50914] shadow-[0_0_12px_rgba(229,9,20,0.65)]' : 'bg-black/65 border border-white/60'} text-white flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">${isCurrent ? 'equalizer' : 'play_arrow'}</span>
                 </span>
               </div>
+              <span class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 backdrop-blur-sm text-[9.5px] font-black text-white/95 leading-none">E${epNum}</span>
+              ${prog.pct > 2 ? `<div class="absolute bottom-0 inset-x-0 h-[3px] bg-white/25"><div class="h-full bg-[#E50914]" style="width:${prog.pct}%"></div></div>` : ''}
             </div>
-          </div>
-          <div class="flex-1 min-w-0">
-            <div class="flex items-center justify-between gap-2 mb-1">
-              <h4 class="text-xs sm:text-sm font-bold ${isCurrent ? 'text-[#ff4d57]' : 'text-white'} truncate">${escapeHTML(ep.name || `Episode ${epNum}`)}</h4>
-              <span class="text-[11px] text-[#b3b3b3] font-semibold shrink-0">${escapeHTML(dur)}</span>
-            </div>
-            <p class="text-xs text-[#b3b3b3] line-clamp-2 leading-relaxed">
-              ${escapeHTML(ep.overview || `Stream Season ${viewingSeason} Episode ${epNum} in Full HD / 4K.`)}
-            </p>
-          </div>
-          <div class="shrink-0 self-end sm:self-center">
-            <button type="button" class="px-3.5 py-1.5 rounded ${isCurrent ? 'bg-[#E50914] text-white' : 'bg-white text-black hover:bg-[#E50914] hover:text-white'} text-xs font-extrabold flex items-center gap-1 transition-all">
-              <span class="material-symbols-outlined text-base" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
-              <span>${isCurrent ? 'Playing' : 'Play'}</span>
-            </button>
-          </div>`;
 
-        row.onclick = () => switchToEpisodeFn(viewingSeason, epNum, true);
+            <div class="flex-1 min-w-0">
+              <div class="flex items-start justify-between gap-2">
+                <h4 class="text-[13px] sm:text-sm font-bold leading-snug ${isCurrent ? 'text-[#ff4d57]' : 'text-white'} line-clamp-2">${escapeHTML(cleanTitle)}</h4>
+                ${dur ? `<span class="text-[11px] text-[#a3a3a3] font-semibold shrink-0 mt-0.5">${escapeHTML(dur)}</span>` : ''}
+              </div>
+              <div class="flex items-center flex-wrap gap-1.5 mt-1">
+                ${isCurrent ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#E50914]/20 border border-[#E50914]/45 text-[#ff4d57] text-[10px] font-extrabold uppercase tracking-wide leading-none">Now Playing</span>` : ''}
+                ${isWatched ? `<span class="inline-flex items-center gap-0.5 text-[#46d369] text-[10.5px] font-bold leading-none"><span class="material-symbols-outlined text-[13px]">check_circle</span>Watched</span>` : ''}
+                ${isInProgress ? `<span class="text-[10.5px] text-white/65 font-semibold leading-none">${Math.max(1, Math.floor(prog.cur / 60))}m watched • ${prog.pct}%</span>` : ''}
+              </div>
+              ${overviewText ? `<div class="hidden sm:block mt-1.5"><p class="text-xs text-[#a3a3a3] line-clamp-2 leading-relaxed">${escapeHTML(overviewText)}</p></div>` : ''}
+            </div>
+          </div>
+          ${overviewText ? `<p class="sm:hidden text-[11.5px] text-[#a3a3a3] line-clamp-2 leading-snug mt-2">${escapeHTML(overviewText)}</p>` : ''}
+        `;
+
+        const triggerPlay = () => switchToEpisodeFn(viewingSeason, epNum, true);
+        row.onclick = triggerPlay;
+        row.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            triggerPlay();
+          }
+        };
         episodesGridHost.appendChild(row);
       });
     };
@@ -5087,11 +5258,18 @@ async function load() {
       activeEpisode = Number(targetE) || 1;
       upNextCanceledKey = '';
       skipIntroDismissedKey = '';
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.set('s', String(activeSeason));
+        u.searchParams.set('e', String(activeEpisode));
+        window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch {}
       startPlayback();
       if (seasonChanged || viewingSeason !== activeSeason) {
         await loadSeason(activeSeason);
       } else {
         renderEpisodesList();
+        syncPrevNextStageButtons();
       }
       if (shouldScroll) {
         $('preview-player')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -5099,10 +5277,17 @@ async function load() {
     };
 
     if ($('prevEpStageBtn')) {
-      $('prevEpStageBtn').onclick = () => {
-        if (activeEpisode > 1) {
-          switchToEpisodeFn(activeSeason, activeEpisode - 1, false);
+      $('prevEpStageBtn').onclick = async () => {
+        const prevInfo = computePrevEpisodeInfo();
+        if (!prevInfo) return;
+        let targetEp = prevInfo.episode;
+        if (prevInfo.season !== activeSeason) {
+          try {
+            const prevEps = await fetchSeasonEpisodesCached(prevInfo.season);
+            if (prevEps.length) targetEp = Number(prevEps[prevEps.length - 1].episode_number) || targetEp;
+          } catch {}
         }
+        switchToEpisodeFn(prevInfo.season, targetEp, false);
       };
     }
     if ($('nextEpStageBtn')) {
