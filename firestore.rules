@@ -1,0 +1,114 @@
+rules_version = '2';
+
+// Assumed Data Model:
+//   Collection catalog_shards (ID: "shard_{index}") ->
+//     fields: index (int >= 0, required), count (int 0..250, required), items (list <= 250, required),
+//     updatedAt (string <= 40, required)
+//   Collection verified_titles (ID: "{media_type}_{tmdbId}") ->
+//     legacy migration collection: id (int > 0, required), media_type ('movie'|'tv', required),
+//     title (string <= 240, required), poster_path (string <= 200, required), verified_at (string <= 40, required)
+//   Collection catalog_meta (ID: "stats") ->
+//     fields: totalVerified (int >= 0, required), totalChecked (int >= 0, required), totalRejected (int >= 0, required),
+//     lastUploadedTitle (string <= 240, optional), lastUploadedAt (string <= 40, optional),
+//     lastCronRunAt (string <= 40, optional), bgScanQueueIdx (int >= 0, optional),
+//     shardCount (int >= 0, optional), scanCursors (map <= 200, optional), updatedAt (string <= 40, optional)
+//
+// Access Matrix:
+//   Collection catalog_shards -> Server-only (Cloud Run backend via firebase-admin/firestore Admin SDK). Direct client access denied.
+//   Collection verified_titles -> Server-only (Cloud Run backend via firebase-admin/firestore Admin SDK). Direct client access denied.
+//   Collection catalog_meta -> Server-only (Cloud Run backend via firebase-admin/firestore Admin SDK). Direct client access denied.
+//   All other paths -> Denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function isValidCatalogShard(data) {
+      return hasRequiredFields(data, ['index', 'count', 'items', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['index', 'count', 'items', 'updatedAt'])
+        && data.index is int && data.index >= 0
+        && data.count is int && data.count >= 0 && data.count <= 250
+        && data.items is list && data.items.size() <= 250
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidVerifiedTitle(data) {
+      return hasRequiredFields(data, ['id', 'media_type', 'title', 'poster_path', 'verified_at'])
+        && hasOnlyAllowedFields(data, [
+          'id', 'media_type', 'title', 'overview', 'poster_path', 'backdrop_path',
+          'release_date', 'first_air_date', 'genre_ids', 'original_language',
+          'popularity', 'vote_average', 'extra_tags', 'is_featured',
+          'verified_at', 'verified_providers', 'has_hindi', 'has_english'
+        ])
+        && data.id is int && data.id > 0
+        && data.media_type is string && (data.media_type == 'movie' || data.media_type == 'tv')
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 240
+        && data.poster_path is string && data.poster_path.size() <= 200
+        && data.verified_at is string && data.verified_at.size() <= 40
+        && (!('overview' in data) || (data.overview is string && data.overview.size() <= 600))
+        && (!('backdrop_path' in data) || (data.backdrop_path is string && data.backdrop_path.size() <= 200))
+        && (!('release_date' in data) || (data.release_date is string && data.release_date.size() <= 20))
+        && (!('first_air_date' in data) || (data.first_air_date is string && data.first_air_date.size() <= 20))
+        && (!('genre_ids' in data) || (data.genre_ids is list && data.genre_ids.size() <= 20))
+        && (!('original_language' in data) || (data.original_language is string && data.original_language.size() <= 12))
+        && (!('popularity' in data) || data.popularity is number)
+        && (!('vote_average' in data) || data.vote_average is number)
+        && (!('extra_tags' in data) || (data.extra_tags is list && data.extra_tags.size() <= 25))
+        && (!('is_featured' in data) || data.is_featured is bool)
+        && (!('verified_providers' in data) || (data.verified_providers is list && data.verified_providers.size() <= 12))
+        && (!('has_hindi' in data) || data.has_hindi is bool)
+        && (!('has_english' in data) || data.has_english is bool);
+    }
+
+    function isValidCatalogMeta(data) {
+      return hasRequiredFields(data, ['totalVerified', 'totalChecked', 'totalRejected'])
+        && hasOnlyAllowedFields(data, [
+          'totalVerified', 'totalChecked', 'totalRejected',
+          'lastUploadedTitle', 'lastUploadedAt', 'lastCronRunAt',
+          'bgScanQueueIdx', 'shardCount', 'scanCursors', 'updatedAt'
+        ])
+        && data.totalVerified is int && data.totalVerified >= 0
+        && data.totalChecked is int && data.totalChecked >= 0
+        && data.totalRejected is int && data.totalRejected >= 0
+        && (!('lastUploadedTitle' in data) || (data.lastUploadedTitle is string && data.lastUploadedTitle.size() <= 240))
+        && (!('lastUploadedAt' in data) || (data.lastUploadedAt is string && data.lastUploadedAt.size() <= 40))
+        && (!('lastCronRunAt' in data) || (data.lastCronRunAt is string && data.lastCronRunAt.size() <= 40))
+        && (!('bgScanQueueIdx' in data) || (data.bgScanQueueIdx is int && data.bgScanQueueIdx >= 0))
+        && (!('shardCount' in data) || (data.shardCount is int && data.shardCount >= 0))
+        && (!('scanCursors' in data) || (data.scanCursors is map && data.scanCursors.size() <= 200))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
+    }
+
+    // Server-owned sharded permanent catalog (Admin SDK only).
+    match /catalog_shards/{shardId} {
+      allow read: if false;
+      allow create, update: if false && isValidCatalogShard(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Legacy server-owned verified titles collection (Admin SDK migration only).
+    match /verified_titles/{titleId} {
+      allow read: if false;
+      allow create, update: if false && isValidVerifiedTitle(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Server-owned auto-upload counters, cron state, and TMDB cursors (Admin SDK only).
+    match /catalog_meta/{docId} {
+      allow read: if false;
+      allow create, update: if false && isValidCatalogMeta(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Default deny for all other paths.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

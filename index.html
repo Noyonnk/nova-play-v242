@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="NOVA PLAY">
+  <meta name="description" content="NOVA PLAY — Stream 5,000+ Movies, TV Series & Anime Free in 4K HDR with Hindi & English Dual Audio, Bangla/English Subtitles, and Ad-Free Custom Player.">
+  <link rel="canonical" href="https://novaplay.cloud.run/">
+  <meta property="og:site_name" content="NOVA PLAY">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://novaplay.cloud.run/">
+  <meta property="og:title" content="NOVA PLAY — Watch 5,000+ Movies, TV Series & Anime Free in 4K HDR">
+  <meta property="og:description" content="Stream 5,000+ Movies, TV Shows & Anime in 4K HDR with Hindi & English Dual Audio, Bangla/English Subtitles, and 100% Ad-Free Custom Player.">
+  <meta property="og:image" content="https://novaplay.cloud.run/assets/nova-play-logo-full.jpg">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="NOVA PLAY — 4K HDR Movies, TV Series & Anime">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="NOVA PLAY — Watch Movies, TV Series & Anime Free in 4K HDR">
+  <meta name="twitter:description" content="5,000+ Live-Verified Movies, Series & Anime • Hindi & English Dual Audio • Ad-Free Custom Player.">
+  <meta name="twitter:image" content="https://novaplay.cloud.run/assets/nova-play-logo-full.jpg">
+  <title>NOVA PLAY — Watch TV Shows Online, Watch Movies Online</title>
+  <link rel="manifest" href="manifest.webmanifest?v=v172">
+  <link rel="icon" type="image/png" href="assets/icon-192.png?v=v172">
+  <link rel="apple-touch-icon" href="assets/icon-192.png?v=v172">
+  <script>
+    window.__novaDeferredInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', function(e) {
+      e.preventDefault();
+      window.__novaDeferredInstallPrompt = e;
+    });
+  </script>
+  <style id="nova-maintenance-cloak">
+    /* Instant render without maintenance cloak delay */
+    html:not(.maintenance-ready) { background: #141414 !important; }
+    /* Netflix-Style Hover & Long-Press Trailer Preview Animations */
+    @keyframes novaPreviewPop {
+      from { opacity: 0; transform: scale(0.92) translateY(6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes novaKenBurns {
+      0% { transform: scale(1); }
+      100% { transform: scale(1.1); }
+    }
+    #novaHoverPreviewCard.nova-preview-visible {
+      animation: novaPreviewPop 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .nova-preview-kenburns {
+      animation: novaKenBurns 9s ease-out forwards;
+    }
+    .nf-card a, #grid a {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    /* Continuous Light-Reflex Shimmer for [N] NOVAPLAY Logo */
+    @keyframes novaLogoSweep {
+      0% { background-position: 200% 0; }
+      100% { background-position: -60% 0; }
+    }
+    @keyframes novaBadgeSweep {
+      0%, 15% { transform: translateX(-140%) skewX(-22deg); }
+      55%, 100% { transform: translateX(220%) skewX(-22deg); }
+    }
+    .nova-badge-reflex {
+      position: relative;
+      overflow: hidden;
+    }
+    .nova-badge-reflex::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 55%;
+      background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.65) 50%, rgba(255,255,255,0) 100%);
+      transform: translateX(-140%) skewX(-22deg);
+      animation: novaBadgeSweep 2.6s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .nova-text-reflex-red {
+      background: linear-gradient(110deg, #E50914 0%, #E50914 38%, #ffffff 49%, #ff7a82 55%, #E50914 66%, #E50914 100%);
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent !important;
+      animation: novaLogoSweep 2.6s ease-in-out infinite;
+    }
+    .nova-text-reflex-white {
+      background: linear-gradient(110deg, #ffffff 0%, #ffffff 38%, #ff1f2d 49%, #ffffff 56%, #d9d9d9 66%, #ffffff 100%);
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent !important;
+      animation: novaLogoSweep 2.6s ease-in-out infinite;
+      animation-delay: 0.14s;
+    }
+  </style>
+  <!-- Google Fonts: Outfit & Manrope -->
+  <link href="https://fonts.googleapis.com" rel="preconnect">
+  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&amp;family=Manrope:wght@400;500;600;700;800&amp;family=Outfit:wght@500;600;700;800;900&amp;display=swap" rel="stylesheet">
+  <!-- Material Symbols Outlined -->
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-error": "#ffffff",
+            "tertiary": "#ffd2da",
+            "error-container": "#8c0009",
+            "on-tertiary-fixed": "#3f0019",
+            "primary-fixed": "#ffd6d8",
+            "surface-container-highest": "#333333",
+            "inverse-primary": "#E50914",
+            "on-secondary-container": "#ffffff",
+            "on-secondary-fixed-variant": "#b81d24",
+            "surface-tint": "#E50914",
+            "on-background": "#ffffff",
+            "primary-fixed-dim": "#ff4d57",
+            "on-tertiary": "#66002c",
+            "secondary-container": "#b81d24",
+            "on-secondary": "#ffffff",
+            "surface": "#141414",
+            "on-tertiary-container": "#9e0049",
+            "on-primary-fixed-variant": "#8c0009",
+            "surface-variant": "#262626",
+            "surface-container-low": "#181818",
+            "surface-dim": "#0b0b0b",
+            "surface-bright": "#3a3a3a",
+            "secondary": "#e5e5e5",
+            "inverse-surface": "#ffffff",
+            "on-primary": "#ffffff",
+            "on-primary-fixed": "#ffffff",
+            "surface-container-lowest": "#0a0a0a",
+            "tertiary-fixed": "#ffd9e0",
+            "secondary-fixed": "#ffe5e7",
+            "outline-variant": "#333333",
+            "on-primary-container": "#ffffff",
+            "on-secondary-fixed": "#2a0004",
+            "on-surface": "#ffffff",
+            "tertiary-container": "#ff4d57",
+            "primary-container": "#E50914",
+            "primary": "#ff1f2d",
+            "background": "#141414",
+            "on-tertiary-fixed-variant": "#8f0041",
+            "inverse-on-surface": "#141414",
+            "surface-container-high": "#242424",
+            "tertiary-fixed-dim": "#ffb1c3",
+            "error": "#ff4d4d",
+            "surface-container": "#1c1c1c",
+            "secondary-fixed-dim": "#ffb3b8",
+            "on-surface-variant": "#b3b3b3",
+            "outline": "#808080",
+            "on-error-container": "#ffdad6"
+          },
+          "fontFamily": {
+            "novaplay-display": ["'Bebas Neue'", "Outfit", "sans-serif"],
+            "netflix-display": ["'Bebas Neue'", "Outfit", "sans-serif"],
+            "label-md": ["Outfit", "sans-serif"],
+            "headline-md": ["Outfit", "sans-serif"],
+            "badge-sm": ["Outfit", "sans-serif"],
+            "body-sm": ["Manrope", "sans-serif"],
+            "headline-lg": ["Outfit", "sans-serif"],
+            "body-lg": ["Manrope", "sans-serif"],
+            "body-md": ["Manrope", "sans-serif"],
+            "display-xl": ["Outfit", "sans-serif"],
+            "title-sm": ["Outfit", "sans-serif"]
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    [hidden] { display: none !important; }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      vertical-align: middle;
+      line-height: 1 !important;
+      width: 1em;
+      height: 1em;
+      overflow: hidden;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .material-symbols-outlined.hidden { display: none !important; }
+    .nova-safe-header { padding-top: env(safe-area-inset-top, 0px); }
+    .nova-hero-safe-pt { padding-top: calc(108px + env(safe-area-inset-top, 0px)); }
+    @media (min-width: 768px) {
+      .nova-hero-safe-pt { padding-top: 0; }
+    }
+    .nova-safe-dropdown-top { top: calc(4rem + env(safe-area-inset-top, 0px)); }
+    @media (min-width: 640px) {
+      .nova-safe-dropdown-top { top: 100%; }
+    }
+    .nova-safe-bottom-nav { bottom: calc(0.875rem + env(safe-area-inset-bottom, 0px)); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .custom-scrollbar::-webkit-scrollbar { height: 5px; width: 5px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: #0a0a0a; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #333333; border-radius: 4px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #E50914; }
+
+    /* Netflix Header Scroll States */
+    .nf-header-top {
+      background: linear-gradient(180deg, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.62) 65%, rgba(0,0,0,0) 100%);
+    }
+    .nf-header-scrolled {
+      background: rgba(10, 10, 10, 0.96);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+    }
+
+    /* Desktop Netflix Billboard Vignette */
+    .nf-billboard-vignette {
+      background:
+        linear-gradient(180deg, rgba(20,20,20,0.45) 0%, rgba(20,20,20,0) 28%, rgba(20,20,20,0.65) 75%, #141414 100%),
+        linear-gradient(90deg, rgba(10,10,10,0.92) 0%, rgba(10,10,10,0.58) 42%, rgba(10,10,10,0.05) 85%);
+    }
+
+    /* Netflix Card Hover & Expansion */
+    .nf-card {
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease, border-color 0.3s ease;
+    }
+    .nf-card:hover {
+      transform: scale(1.06) translateY(-4px);
+      z-index: 30;
+      box-shadow: 0 18px 38px rgba(0, 0, 0, 0.92), 0 0 0 1.5px rgba(255, 255, 255, 0.25);
+    }
+
+    /* Netflix Giant Top 10 Rank Number */
+    .nf-top10-num {
+      font-family: 'Bebas Neue', 'Outfit', sans-serif;
+      font-weight: 900;
+      line-height: 0.78;
+      color: #0a0a0a;
+      -webkit-text-stroke: 3.5px #6b6b6b;
+      text-shadow: 0 8px 24px rgba(0, 0, 0, 0.9);
+      user-select: none;
+      letter-spacing: -0.06em;
+    }
+    .nf-top10-card:hover .nf-top10-num {
+      -webkit-text-stroke: 3.5px #E50914;
+      color: #1a0305;
+    }
+
+    /* Netflix Row Hover Paddles */
+    .nf-row-paddle {
+      opacity: 0;
+      transition: opacity 0.22s ease, background-color 0.22s ease;
+    }
+    .nf-row-group:hover .nf-row-paddle {
+      opacity: 1;
+    }
+
+    .cyan-glow { box-shadow: 0 4px 20px -2px rgba(229, 9, 20, 0.55); }
+    .cyan-glow-subtle { box-shadow: 0 2px 14px -3px rgba(229, 9, 20, 0.35); }
+    .poster-glow { transition: transform 0.28s ease, box-shadow 0.28s ease; }
+    .poster-glow:hover {
+      transform: scale(1.05) translateY(-4px);
+      box-shadow: 0 16px 34px rgba(0, 0, 0, 0.92), 0 0 0 1.5px rgba(229, 9, 20, 0.75);
+      z-index: 20;
+    }
+
+    .maintenance-screen {
+      position: fixed; inset: 0; z-index: 9999;
+      background: radial-gradient(circle at 50% 25%, #26080a 0%, #0a0a0a 75%);
+      display: flex; align-items: center; justify-content: center; padding: 1.5rem; color: #ffffff;
+    }
+    .maintenance-panel {
+      max-width: 32rem; width: 100%; background: rgba(24, 24, 24, 0.92);
+      backdrop-filter: blur(20px); border: 1px solid rgba(229, 9, 20, 0.4);
+      border-radius: 0.75rem; padding: 2.5rem 2rem; text-align: center;
+    }
+    .announcement-modal {
+      position: fixed; inset: 0; z-index: 90; background: rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(12px); display: flex; align-items: center; justify-content: center; padding: 1.5rem;
+    }
+    .announcement-panel {
+      position: relative; max-width: 28rem; width: 100%; background: #181818;
+      border: 1px solid rgba(229, 9, 20, 0.45); border-radius: 0.75rem; padding: 2rem;
+    }
+    /* Continuous Light-Reflex Shimmer for [N] NOVAPLAY Logo */
+    @keyframes novaLogoSweep {
+      0% { background-position: 200% 0; }
+      100% { background-position: -60% 0; }
+    }
+    @keyframes novaBadgeSweep {
+      0%, 15% { transform: translateX(-140%) skewX(-22deg); }
+      55%, 100% { transform: translateX(220%) skewX(-22deg); }
+    }
+    .nova-badge-reflex {
+      position: relative;
+      overflow: hidden;
+    }
+    .nova-badge-reflex::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 55%;
+      background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.65) 50%, rgba(255,255,255,0) 100%);
+      transform: translateX(-140%) skewX(-22deg);
+      animation: novaBadgeSweep 2.6s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .nova-text-reflex-red {
+      background: linear-gradient(110deg, #E50914 0%, #E50914 38%, #ffffff 49%, #ff7a82 55%, #E50914 66%, #E50914 100%);
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent !important;
+      animation: novaLogoSweep 2.6s ease-in-out infinite;
+    }
+    .nova-text-reflex-white {
+      background: linear-gradient(110deg, #ffffff 0%, #ffffff 38%, #ff1f2d 49%, #ffffff 56%, #d9d9d9 66%, #ffffff 100%);
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent !important;
+      animation: novaLogoSweep 2.6s ease-in-out infinite;
+      animation-delay: 0.14s;
+    }
+  </style>
+</head>
+<body class="bg-[#141414] text-white antialiased selection:bg-[#E50914] selection:text-white overflow-x-hidden pb-16 lg:pb-0">
+<!-- INSTANT 0ms NETFLIX-STYLE PAGE LOADER (OPTION 1) -->
+<div id="novaPageLoader" style="position:fixed;inset:0;z-index:9998;background:#08080a;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity 0.34s ease,visibility 0.34s ease;">
+  <style>
+    @keyframes novaNfSpin { to { transform: rotate(360deg); } }
+    @keyframes novaNfZoom { 0%,100% { transform: scale(0.96); opacity: 0.88; } 50% { transform: scale(1.04); opacity: 1; } }
+    #novaPageLoader.nova-loader-done { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+  </style>
+  <div style="font-family:'Bebas Neue','Outfit',sans-serif;font-size:48px;font-weight:900;letter-spacing:0.1em;color:#E50914;text-shadow:0 0 30px rgba(229,9,20,0.68);line-height:1;animation:novaNfZoom 1.8s ease-in-out infinite;">NOVAPLAY</div>
+  <div style="width:36px;height:36px;margin-top:16px;border-radius:50%;border:3px solid rgba(229,9,20,0.22);border-top-color:#E50914;animation:novaNfSpin 0.8s linear infinite;"></div>
+</div>
+<script>
+  window.__novaHidePageLoader = function() {
+    var el = document.getElementById('novaPageLoader');
+    if (!el || el.classList.contains('nova-loader-done')) return;
+    el.classList.add('nova-loader-done');
+    setTimeout(function(){ if (el && el.parentNode) el.remove(); }, 380);
+  };
+  setTimeout(window.__novaHidePageLoader, 8000);
+</script>
+
+<!-- ================= NETFLIX TRANSPARENT-TO-BLACK STICKY HEADER ================= -->
+<header id="netflixTopHeader" class="fixed top-0 left-0 w-full z-50 nf-header-top nova-safe-header transition-all duration-300">
+  <div class="flex items-center justify-between gap-2 sm:gap-4 px-3.5 sm:px-6 md:px-12 h-16 sm:h-[68px] w-full">
+    <!-- Left: Netflix Red Wordmark & Main Navigation -->
+    <div class="flex items-center gap-3 sm:gap-6 lg:gap-9 shrink-0">
+      <button id="menuBtn" type="button" hidden aria-label="Open menu" class="hidden">
+        <span class="material-symbols-outlined text-xl">menu</span>
+      </button>
+
+      <a id="homeLogoLink" class="flex items-center gap-2 group shrink-0 no-underline" href="./" aria-label="NOVA PLAY Home">
+        <span class="nova-badge-reflex w-7 h-7 sm:w-8 sm:h-8 rounded bg-[#E50914] text-white font-netflix-display text-xl sm:text-2xl flex items-center justify-center shadow-[0_0_16px_rgba(229,9,20,0.65)] tracking-tighter">N</span>
+        <span class="font-netflix-display text-2xl sm:text-3xl md:text-[34px] tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)] leading-none"><span class="nova-text-reflex-red">NOVA</span><span class="nova-text-reflex-white">PLAY</span></span>
+      </a>
+
+      <!-- Desktop Netflix Browse Links -->
+      <nav class="hidden lg:flex items-center gap-5 xl:gap-6 text-[13.5px] font-medium">
+        <a data-nav-main-type="all" class="text-white font-bold hover:text-white/80 transition-colors cursor-pointer" href="./">Home</a>
+        <a data-nav-main-type="series" class="text-[#e5e5e5] hover:text-[#b3b3b3] transition-colors cursor-pointer" href="#library">TV Shows</a>
+        <a data-nav-main-type="movie" class="text-[#e5e5e5] hover:text-[#b3b3b3] transition-colors cursor-pointer" href="#library">Movies</a>
+        <a class="text-[#e5e5e5] hover:text-white transition-colors flex items-center gap-1.5" href="livetv"><span class="w-2 h-2 rounded-full bg-[#E50914] animate-pulse"></span>Live TV</a>
+        <a class="text-[#e5e5e5] hover:text-[#b3b3b3] transition-colors" href="#comingSoonSection">New &amp; Popular</a>
+        <a id="desktopMyListNav" class="text-[#e5e5e5] hover:text-[#b3b3b3] transition-colors cursor-pointer" href="#library">My List</a>
+        <a class="text-[#e5e5e5] hover:text-[#b3b3b3] transition-colors" href="actors">Browse by Actors</a>
+      </nav>
+    </div>
+
+    <!-- Right: Netflix Search Bar, 4K Tag, Notifications & Profile Avatar -->
+    <div class="flex items-center justify-end gap-2 sm:gap-3.5 flex-1 min-w-0">
+      <!-- Netflix Search Box -->
+      <div id="searchWrap" class="relative flex-1 max-w-[185px] sm:max-w-[240px] md:max-w-[270px] min-w-0">
+        <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-white/80 text-[18px] pointer-events-none">search</span>
+        <input id="searchInput" autocomplete="off" class="w-full bg-black/90 hover:bg-black focus:bg-black text-white placeholder-white/55 border border-white/30 focus:border-white rounded-sm pl-8 pr-3 py-1.5 text-xs sm:text-[13px] focus:outline-none focus:ring-0 transition-all" placeholder="Titles, people, genres" type="search">
+        <div id="searchDropdown" hidden style="background-color: #141414 !important;" class="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 sm:w-96 nova-safe-dropdown-top sm:mt-2 z-[90] bg-[#141414] border border-white/25 rounded-md shadow-[0_28px_80px_rgba(0,0,0,0.98)] overflow-hidden max-h-[72vh] overflow-y-auto custom-scrollbar"></div>
+      </div>
+
+      <span class="hidden xl:inline-block text-xs font-bold tracking-wider text-white/90">4K HDR</span>
+
+      <!-- Notification Bell -->
+      <div id="notifyWrap" class="relative shrink-0">
+        <button id="notifyBellBtn" type="button" aria-label="Notifications" title="New Arrivals" class="relative w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-white transition-all shrink-0">
+          <span class="material-symbols-outlined text-[22px]">notifications</span>
+          <span id="notifyDot" class="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-[#E50914] ring-2 ring-black"></span>
+        </button>
+        <div id="notifyDropdown" hidden style="background-color: #141414 !important;" class="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 sm:w-80 md:w-96 nova-safe-dropdown-top sm:mt-2 z-[90] bg-[#141414] border border-white/25 rounded-md shadow-[0_28px_80px_rgba(0,0,0,0.98)] overflow-hidden max-h-[72vh] overflow-y-auto custom-scrollbar"></div>
+      </div>
+
+      <!-- My Downloads Button (Between Notification & Save) -->
+      <button id="headerMyDownloadsBtn" type="button" data-nova-my-downloads-trigger="1" aria-label="My Downloads" title="My Downloads" class="relative w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-white transition-all shrink-0">
+        <span class="material-symbols-outlined text-[22px]">download</span>
+        <span id="headerDownloadsBadge" hidden class="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E50914] text-white text-[9px] font-black flex items-center justify-center ring-2 ring-black">0</span>
+      </button>
+
+      <!-- My List / Profile Cube Button (Desktop only; mobile uses My NOVA in bottom bar) -->
+      <button id="watchlistFilterBtn" type="button" aria-label="My List" title="My List (Saved Watchlist)" class="hidden lg:flex items-center gap-1.5 group shrink-0">
+        <div class="w-8 h-8 rounded bg-gradient-to-br from-[#E50914] to-[#99050d] flex items-center justify-center text-white shadow border border-white/20 group-hover:ring-2 group-hover:ring-white transition-all">
+          <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">bookmark</span>
+        </div>
+        <span class="material-symbols-outlined text-base text-white/80 hidden sm:inline group-hover:rotate-180 transition-transform">arrow_drop_down</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Mobile Netflix Floating Category Pills Bar (Right under Header) -->
+  <div id="mobileNetflixPillsBar" class="flex lg:hidden items-center justify-center gap-1.5 px-2.5 pb-2.5 pt-0.5 text-[11.5px] font-semibold overflow-x-auto no-scrollbar">
+    <button type="button" data-nav-main-type="series" class="px-3 py-1 rounded-full bg-black/55 hover:bg-white/20 text-white border border-white/30 backdrop-blur-md transition-all whitespace-nowrap shrink-0">TV Shows</button>
+    <button type="button" data-nav-main-type="movie" class="px-3 py-1 rounded-full bg-black/55 hover:bg-white/20 text-white border border-white/30 backdrop-blur-md transition-all whitespace-nowrap shrink-0">Movies</button>
+    <a href="livetv" class="px-3 py-1 rounded-full bg-[#E50914]/85 hover:bg-[#f6121d] text-white border border-white/30 backdrop-blur-md flex items-center gap-1.5 no-underline transition-all whitespace-nowrap shrink-0">
+      <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+      <span>Live TV</span>
+    </a>
+    <button type="button" id="mobileCategoriesJumpBtn" class="px-3 py-1 rounded-full bg-black/55 hover:bg-white/20 text-white border border-white/30 backdrop-blur-md flex items-center gap-1 transition-all whitespace-nowrap shrink-0">
+      <span>Categories</span>
+      <span class="material-symbols-outlined text-sm">expand_more</span>
+    </button>
+  </div>
+
+  <!-- Mobile Navigation Drawer -->
+  <div id="sideNav" class="hidden lg:hidden bg-[#0f0f0f]/98 backdrop-blur-2xl border-b border-white/10 px-5 py-4 space-y-1.5">
+    <nav class="flex flex-col space-y-1 text-sm font-semibold">
+      <a class="text-white py-2 px-3 rounded bg-[#E50914]/20 border-l-4 border-[#E50914] flex items-center gap-3" href="./">
+        <span class="material-symbols-outlined text-lg text-[#E50914]">home</span> Home
+      </a>
+      <a data-nav-main-type="series" class="text-[#b3b3b3] hover:text-white hover:bg-white/5 py-2 px-3 rounded flex items-center gap-3" href="#library">
+        <span class="material-symbols-outlined text-lg">live_tv</span> TV Shows &amp; Web Series
+      </a>
+      <a data-nav-main-type="movie" class="text-[#b3b3b3] hover:text-white hover:bg-white/5 py-2 px-3 rounded flex items-center gap-3" href="#library">
+        <span class="material-symbols-outlined text-lg">movie</span> Movies
+      </a>
+      <a class="text-[#b3b3b3] hover:text-white hover:bg-white/5 py-2 px-3 rounded flex items-center gap-3" href="actors">
+        <span class="material-symbols-outlined text-lg">recent_actors</span> Actors &amp; Cast
+      </a>
+      <a class="text-[#b3b3b3] hover:text-white hover:bg-white/5 py-2 px-3 rounded flex items-center gap-3" href="#comingSoonSection">
+        <span class="material-symbols-outlined text-lg">upcoming</span> New &amp; Popular
+      </a>
+      <a class="text-[#b3b3b3] hover:text-white hover:bg-white/5 py-2 px-3 rounded flex items-center gap-3" href="devices">
+        <span class="material-symbols-outlined text-lg">devices</span> Supported Devices
+      </a>
+    </nav>
+  </div>
+</header>
+<div id="mobileOverlay" class="fixed inset-0 bg-black/75 z-40 hidden"></div>
+
+<!-- ================= MAIN NETFLIX STREAMING CANVAS ================= -->
+<div class="site-shell">
+<main>
+
+  <!-- ================= NETFLIX DUAL-MODE HERO BILLBOARD (MOBILE CARD + DESKTOP FULL-BLEED) ================= -->
+  <section id="homeHero" aria-label="Featured Spotlight" class="relative w-full overflow-hidden nova-hero-safe-pt pb-4 md:pb-0 md:h-[78vh] md:min-h-[540px] md:max-h-[760px] flex items-center md:items-end">
+    <!-- Full-Bleed Widescreen Backdrop (Blurred ambient on Mobile, Crisp Cinema on Desktop) -->
+    <div id="heroBg" class="absolute inset-0 bg-cover bg-center transition-all duration-700 scale-110 md:scale-100 blur-xl md:blur-0 opacity-45 md:opacity-100 bg-[#101010]"></div>
+    <!-- Netflix Vignette Overlay -->
+    <div class="absolute inset-0 nf-billboard-vignette"></div>
+
+    <!-- ===== MOBILE NETFLIX FRAMED POSTER HERO (< md) ===== -->
+    <div class="relative z-10 w-full px-5 md:hidden">
+      <div class="mx-auto w-full max-w-[340px] aspect-[2/3] rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.95)] border border-white/20 relative flex flex-col justify-end bg-[#181818]">
+        <div id="heroMobilePoster" class="absolute inset-0 bg-cover bg-center transition-all duration-700 bg-[#181818]"></div>
+        <div class="absolute inset-0 bg-gradient-to-t from-black via-black/45 to-transparent"></div>
+
+        <!-- Mobile Slide Prev/Next Touch Zones -->
+        <button id="heroMobilePrev" type="button" hidden aria-label="Previous" class="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/50 border border-white/20 text-white flex items-center justify-center z-20">
+          <span class="material-symbols-outlined text-base">chevron_left</span>
+        </button>
+        <button id="heroMobileNext" type="button" hidden aria-label="Next" class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/50 border border-white/20 text-white flex items-center justify-center z-20">
+          <span class="material-symbols-outlined text-base">chevron_right</span>
+        </button>
+
+        <div id="heroMobileContent" class="relative z-10 p-4 text-center opacity-0 transition-opacity duration-300">
+          <div class="inline-flex items-center gap-1.5 mb-1">
+            <span class="w-4 h-4 rounded-[2px] bg-[#E50914] text-white font-black text-[10px] flex items-center justify-center">N</span>
+            <span id="heroMobileEyebrow" class="text-[10px] font-bold tracking-[0.22em] text-white/90 uppercase">FILM</span>
+          </div>
+          <h2 id="heroMobileTitle" class="text-2xl font-netflix-display tracking-wide text-white uppercase drop-shadow-lg leading-none mb-1.5"></h2>
+          <p id="heroMobileTags" class="text-[11px] font-semibold text-white/85 mb-3 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1"></p>
+          <div class="grid grid-cols-2 gap-2.5">
+            <a id="heroMobilePlayBtn" href="#library" class="py-2.5 px-4 rounded bg-white text-black font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-lg no-underline leading-none">
+              <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+              <span>Play</span>
+            </a>
+            <button id="heroMobileListBtn" type="button" class="py-2.5 px-4 rounded bg-[#2b2b2b]/90 text-white border border-white/20 font-bold text-xs flex items-center justify-center gap-1.5 leading-none">
+              <span class="material-symbols-outlined text-[19px]">add</span>
+              <span>My List</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== DESKTOP NETFLIX WIDESCREEN BILLBOARD (>= md) ===== -->
+    <div id="heroSlider" class="hidden md:block relative z-10 px-6 md:px-12 pb-28 lg:pb-32 max-w-3xl w-full opacity-0 transition-opacity duration-300">
+      <!-- N SERIES / FILM Eyebrow -->
+      <div class="flex items-center gap-2.5 mb-2">
+        <span class="inline-flex items-center justify-center w-6 h-6 rounded-[2px] bg-[#E50914] text-white font-netflix-display text-lg tracking-tighter shadow">N</span>
+        <p id="heroEyebrow" class="text-xs font-bold text-white/90 uppercase tracking-[0.28em]">FEATURED</p>
+      </div>
+
+      <!-- Giant Title -->
+      <h1 id="heroTitle" class="text-5xl lg:text-6xl xl:text-7xl font-netflix-display tracking-wide text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.95)] leading-[0.95] uppercase mb-3"></h1>
+
+      <!-- Top 10 Rank Badge + Match Row -->
+      <div id="heroBadges" class="flex flex-wrap items-center gap-2.5 mb-3"></div>
+
+      <!-- Synopsis -->
+      <p id="heroDesc" class="text-sm lg:text-[15px] text-white/90 max-w-xl mb-5 leading-relaxed line-clamp-3 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]"></p>
+
+      <!-- Netflix Play & More Info Buttons -->
+      <div class="flex flex-wrap items-center gap-3">
+        <a id="heroPlayBtn" href="#library" class="flex items-center gap-2 px-7 py-2.5 rounded bg-white hover:bg-white/80 text-black font-extrabold text-base shadow-xl transition-all no-underline">
+          <span class="material-symbols-outlined text-2xl" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+          <span>Play</span>
+        </a>
+        <a id="heroMoreBtn" href="#library" class="flex items-center gap-2 px-6 py-2.5 rounded bg-[#6d6d6e]/75 hover:bg-[#6d6d6e]/50 text-white font-bold text-base backdrop-blur-md transition-all no-underline">
+          <span class="material-symbols-outlined text-2xl">info</span>
+          <span>More Info</span>
+        </a>
+        <button id="heroWatchlistBtn" type="button" class="w-11 h-11 rounded-full bg-black/50 hover:bg-black/80 text-white border-2 border-white/50 hover:border-white flex items-center justify-center transition-all" title="Add to My List">
+          <span class="material-symbols-outlined text-xl">add</span>
+        </button>
+
+        <div id="heroSliderNav" class="flex items-center gap-1.5 ml-2">
+          <button id="heroPrev" type="button" aria-label="Previous slide" class="w-9 h-9 rounded-full bg-black/50 hover:bg-[#E50914] border border-white/30 flex items-center justify-center text-white transition-all">
+            <span class="material-symbols-outlined text-lg">chevron_left</span>
+          </button>
+          <button id="heroNext" type="button" aria-label="Next slide" class="w-9 h-9 rounded-full bg-black/50 hover:bg-[#E50914] border border-white/30 flex items-center justify-center text-white transition-all">
+            <span class="material-symbols-outlined text-lg">chevron_right</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Desktop Right-Edge Netflix Maturity Rating Tag -->
+    <div class="hidden md:flex items-center gap-3 absolute right-0 bottom-32 z-20">
+      <div id="heroQuickSwitchers" class="hidden"></div>
+      <div id="heroMaturityRightBadge" class="bg-black/60 backdrop-blur-md border-l-[3px] border-white/85 py-1.5 pl-3.5 pr-8 text-xs font-bold text-white tracking-wider uppercase">
+        TV-MA • 4K HDR
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= NETFLIX MULTI-ROW HORIZONTAL SHELVES CONTAINER ================= -->
+  <!-- Overlaps the bottom of the Desktop Billboard (-mt-20) just like Netflix! -->
+  <div id="netflixShelvesWrapper" class="relative z-20 md:-mt-20 space-y-6 sm:space-y-8 pb-4">
+
+    <!-- 1. CONTINUE WATCHING FOR YOU -->
+    <section id="historySection" hidden class="px-4 sm:px-6 md:px-12 nf-row-group">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-base sm:text-lg md:text-xl font-bold text-[#e5e5e5] hover:text-white tracking-tight flex items-center gap-2">
+          <span>Continue Watching for You</span>
+          <span class="material-symbols-outlined text-base text-[#E50914]">chevron_right</span>
+        </h2>
+        <div class="flex items-center gap-2">
+          <button id="clearHistory" type="button" class="text-[11px] font-semibold text-[#b3b3b3] hover:text-[#E50914] transition-colors">Clear Row</button>
+          <button id="cw-slide-prev" type="button" onclick="document.getElementById('historyGrid').scrollBy({left: -400, behavior: 'smooth'})" class="w-7 h-7 rounded-full bg-black/70 border border-white/15 text-white flex items-center justify-center hover:bg-[#E50914] transition-all">
+            <span class="material-symbols-outlined text-sm">chevron_left</span>
+          </button>
+          <button id="cw-slide-next" type="button" onclick="document.getElementById('historyGrid').scrollBy({left: 400, behavior: 'smooth'})" class="w-7 h-7 rounded-full bg-black/70 border border-white/15 text-white flex items-center justify-center hover:bg-[#E50914] transition-all">
+            <span class="material-symbols-outlined text-sm">chevron_right</span>
+          </button>
+        </div>
+      </div>
+      <div id="historyGrid" class="flex items-stretch overflow-x-auto scroll-smooth snap-x snap-mandatory gap-2.5 sm:gap-3.5 py-1.5 no-scrollbar"></div>
+    </section>
+
+    <!-- 2. DYNAMIC NETFLIX ROWS (TOP 10 TODAY, TRENDING NOW, POPULAR SERIES, BOLLYWOOD, HOLLYWOOD, ANIME, ETC.) -->
+    <div id="netflixRowsContainer" class="space-y-6 sm:space-y-8"></div>
+
+    <!-- 3. NEW & COMING SOON ROW -->
+    <section id="comingSoonSection" hidden class="px-4 sm:px-6 md:px-12 nf-row-group">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-base sm:text-lg md:text-xl font-bold text-[#e5e5e5] hover:text-white tracking-tight flex items-center gap-2">
+          <span>New &amp; Coming Soon</span>
+          <span class="text-xs font-extrabold text-[#E50914] uppercase tracking-wider">Worth the Wait</span>
+        </h2>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="document.getElementById('comingGrid').scrollBy({left: -400, behavior: 'smooth'})" class="w-7 h-7 rounded-full bg-black/70 border border-white/15 text-white flex items-center justify-center hover:bg-[#E50914] transition-all">
+            <span class="material-symbols-outlined text-sm">chevron_left</span>
+          </button>
+          <button type="button" onclick="document.getElementById('comingGrid').scrollBy({left: 400, behavior: 'smooth'})" class="w-7 h-7 rounded-full bg-black/70 border border-white/15 text-white flex items-center justify-center hover:bg-[#E50914] transition-all">
+            <span class="material-symbols-outlined text-sm">chevron_right</span>
+          </button>
+        </div>
+      </div>
+      <div id="comingGrid" class="flex items-start overflow-x-auto scroll-smooth snap-x snap-mandatory gap-2.5 sm:gap-3.5 py-1.5 no-scrollbar"></div>
+    </section>
+
+  </div>
+
+  <!-- ================= FULL CATALOG & GENRE BROWSE SECTION ================= -->
+  <section id="library" class="px-4 sm:px-6 md:px-12 pt-6 pb-10 border-t border-white/10 mt-4">
+    <select id="categoryFilter" class="sr-only" aria-label="Browse by category">
+      <option value="all">All categories</option>
+    </select>
+
+    <!-- Netflix Browse Header + Main Filter Tabs -->
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="w-1 h-5 bg-[#E50914] rounded-full"></span>
+          <h2 id="libraryHeadingTitle" class="text-lg sm:text-xl md:text-2xl font-bold text-white tracking-tight">Explore All Titles</h2>
+        </div>
+        <p id="libraryHeadingSub" class="text-xs text-[#b3b3b3] mt-0.5">Filter by Movies, TV Series, Sub-Categories or Genres</p>
+      </div>
+
+      <!-- Main Section Tabs + Sort & View Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div id="mainSectionTabs" class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-main-type="all" class="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#E50914] text-white text-xs font-bold transition-all">
+            <span>All Titles</span>
+            <span id="countBadgeAll" class="px-1.5 py-0.5 rounded bg-black/35 text-[10px] font-bold leading-none">0</span>
+          </button>
+          <button type="button" data-main-type="movie" class="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#242424] hover:bg-[#333333] text-white border border-white/10 text-xs font-bold transition-all">
+            <span>Movies</span>
+            <span id="countBadgeMovies" class="px-1.5 py-0.5 rounded bg-black/40 text-white/90 text-[10px] font-bold leading-none">0</span>
+          </button>
+          <button type="button" data-main-type="series" class="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#242424] hover:bg-[#333333] text-white border border-white/10 text-xs font-bold transition-all">
+            <span>TV Shows</span>
+            <span id="countBadgeSeries" class="px-1.5 py-0.5 rounded bg-black/40 text-white/90 text-[10px] font-bold leading-none">0</span>
+          </button>
+        </div>
+
+        <span id="totalCount" class="text-xs text-[#808080] hidden sm:inline ml-1">Showing 0 titles</span>
+
+        <button id="resetFiltersTopBtn" type="button" class="flex items-center gap-1 px-2.5 py-1.5 rounded bg-black border border-white/20 text-xs font-semibold text-white hover:border-white transition-all">
+          <span class="material-symbols-outlined text-sm">restart_alt</span>
+          <span>Reset</span>
+        </button>
+
+        <div class="relative">
+          <select id="sortSelect" class="bg-black border border-white/25 text-xs font-semibold text-white rounded pl-2.5 pr-7 py-1.5 focus:outline-none focus:border-white appearance-none cursor-pointer">
+            <option value="newest">Suggestions For You (Newest)</option>
+            <option value="popular">Top Trending</option>
+            <option value="title">A–Z Title</option>
+          </select>
+          <span class="material-symbols-outlined text-sm absolute right-2 top-2 text-white/70 pointer-events-none">expand_more</span>
+        </div>
+
+        <div class="flex items-center bg-black rounded border border-white/20 p-0.5">
+          <button id="gridViewBtn" type="button" aria-label="Grid View" class="p-1 rounded bg-[#E50914] text-white">
+            <span class="material-symbols-outlined text-sm">grid_view</span>
+          </button>
+          <button id="listViewBtn" type="button" aria-label="List View" class="p-1 rounded text-[#808080] hover:text-white">
+            <span class="material-symbols-outlined text-sm">view_agenda</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Movie Sub-Categories Slider Bar -->
+    <div id="movieSubPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-2"></div>
+
+    <!-- Genre Category Pills Bar -->
+    <div id="categoryPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2.5 mb-5"></div>
+
+    <!-- Matching Actors Section (Shown during Search) -->
+    <div id="searchActorsSection" hidden class="mb-6 pb-5 border-b border-white/10">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-[#E50914] text-lg">recent_actors</span>
+          <h3 class="text-sm sm:text-base font-bold text-white">People &amp; Cast Matching Search</h3>
+          <span id="searchActorsCount" class="px-2 py-0.5 rounded bg-[#E50914] text-white text-[10px] font-bold">0</span>
+        </div>
+        <a href="actors" class="text-xs font-semibold text-[#E50914] hover:underline">Explore All Cast →</a>
+      </div>
+      <div id="searchActorsGrid" class="flex items-stretch overflow-x-auto no-scrollbar gap-3 pb-1.5"></div>
+    </div>
+
+    <!-- Netflix Responsive Poster Grid -->
+    <div id="videoGrid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-3"></div>
+
+    <!-- Empty State -->
+    <div id="emptyState" hidden class="my-12 rounded-lg bg-[#181818] border border-white/10 p-10 text-center max-w-md mx-auto">
+      <span class="material-symbols-outlined text-5xl text-[#E50914] mb-3">movie_filter</span>
+      <h3 class="text-lg font-bold text-white mb-1">No titles matched your filter</h3>
+      <p class="text-xs text-[#b3b3b3] mb-5">Try another search keyword or reset your category filter.</p>
+      <button id="resetFiltersBtn" type="button" class="px-5 py-2.5 rounded bg-[#E50914] hover:bg-[#f6121d] text-white text-xs font-bold">
+        Reset All Filters
+      </button>
+    </div>
+
+    <!-- Pagination Bar -->
+    <div id="paginationBar" class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 mt-10"></div>
+  </section>
+
+</main>
+
+<!-- ================= 18+ PIN MODAL DIALOG ================= -->
+<div id="pinModal" hidden role="dialog" aria-modal="true" aria-labelledby="pinTitle" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
+  <div class="relative w-full max-w-md rounded-lg bg-[#181818] border border-[#E50914]/50 p-6 sm:p-8 shadow-2xl">
+    <button id="pinClose" type="button" aria-label="Close" class="absolute top-4 right-4 w-8 h-8 rounded bg-white/10 text-white/70 hover:text-white flex items-center justify-center">
+      <span class="material-symbols-outlined text-lg">close</span>
+    </button>
+    <div class="flex items-center space-x-2 mb-3">
+      <span class="px-2 py-0.5 rounded-sm bg-[#E50914] text-white text-[10px] uppercase font-extrabold flex items-center gap-1">
+        <span class="material-symbols-outlined text-xs">lock</span>
+        PIN PROTECTED MATURE CONTENT
+      </span>
+    </div>
+    <h2 id="pinTitle" class="text-xl font-bold text-white mb-1">Profile Lock: Enter 18+ PIN</h2>
+    <p class="text-xs sm:text-sm text-[#b3b3b3] mb-5">Enter the 4–8 digit PIN set by the administrator to unlock mature 18+ titles.</p>
+    <form id="pinForm" class="space-y-4">
+      <input id="pinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="••••" required class="w-full rounded bg-black border border-white/30 focus:border-[#E50914] focus:ring-1 focus:ring-[#E50914] text-white text-center font-mono text-2xl tracking-widest py-3 px-4"/>
+      <button type="submit" class="w-full py-3 rounded bg-[#E50914] hover:bg-[#f6121d] text-white text-xs sm:text-sm font-bold transition-all">
+        UNLOCK 18+ VAULT
+      </button>
+      <p id="pinMessage" role="status" class="text-xs text-center text-[#ff4d4d] min-h-[20px]"></p>
+    </form>
+  </div>
+</div>
+
+<!-- ================= CLEAN GLASS FLOATING CAPSULE MOBILE BOTTOM NAVIGATION BAR ================= -->
+<nav id="netflixMobileBottomNav" aria-label="Mobile Quick Navigation" class="fixed nova-safe-bottom-nav left-1/2 -translate-x-1/2 w-[90%] max-w-[360px] h-14 z-50 lg:hidden border border-white/15 rounded-full p-1.5 flex items-center justify-between">
+  <button type="button" data-bottom-nav="all" data-pill-active="1" aria-label="Home" title="Home" class="h-11 px-5 rounded-full text-white flex items-center justify-center transition-colors duration-200">
+    <span class="material-symbols-outlined text-[24px] text-white" style="font-variation-settings: 'FILL' 1;">home</span>
+  </button>
+  <button type="button" data-bottom-nav="series" aria-label="TV Shows" title="TV Shows" class="h-11 px-4 rounded-full text-white/80 hover:text-white flex items-center justify-center transition-colors duration-200">
+    <span class="material-symbols-outlined text-[24px]">video_library</span>
+  </button>
+  <button type="button" data-bottom-nav="movie" aria-label="Movies" title="Movies" class="h-11 px-4 rounded-full text-white/80 hover:text-white flex items-center justify-center transition-colors duration-200">
+    <span class="material-symbols-outlined text-[24px]">movie</span>
+  </button>
+  <a href="actors" aria-label="Actors" title="Actors" class="h-11 px-4 rounded-full text-white/80 hover:text-white flex items-center justify-center transition-colors duration-200 no-underline">
+    <span class="material-symbols-outlined text-[24px]">recent_actors</span>
+  </a>
+  <button type="button" id="mobileBottomWatchlistBtn" aria-label="My NOVA" title="My NOVA" class="h-11 px-2.5 rounded-full flex items-center justify-center transition-colors duration-200">
+    <span class="w-8 h-8 rounded-full bg-gradient-to-br from-[#E50914] to-[#99050d] ring-2 ring-white/90 text-white font-netflix-display text-sm font-black flex items-center justify-center shadow-lg">N</span>
+  </button>
+</nav>
+
+<!-- ================= BOTTOM APP DOWNLOAD SECTION ================= -->
+<section id="bottomAppDownloadSection" class="w-full px-4 sm:px-6 md:px-12 pb-5 pt-1 bg-[#141414]">
+  <div class="max-w-4xl mx-auto rounded-xl bg-gradient-to-r from-[#1c1c20] via-[#17171b] to-[#1a0a0c] border border-white/12 px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-3 shadow-lg">
+    <div class="flex items-center gap-3 min-w-0">
+      <img src="assets/icon-192.png?v=v172" alt="NOVA PLAY App Logo" class="w-10 h-10 rounded-xl border border-white/20 shadow-[0_4px_14px_rgba(229,9,20,0.4)] shrink-0 object-cover">
+      <div class="min-w-0">
+        <h3 class="text-xs sm:text-sm font-headline-md font-extrabold text-white leading-tight truncate">NOVA PLAY Mobile App</h3>
+        <p class="text-[10.5px] sm:text-xs text-[#a3a3a3] truncate">Fast 4K Streaming &amp; 1-Click Downloads</p>
+      </div>
+    </div>
+    <button type="button" id="indexBottomAppDownloadBtn" data-nova-app-download="1" class="px-3.5 py-2 rounded-lg bg-gradient-to-r from-[#E50914] to-[#b80710] hover:from-[#ff1f2d] hover:to-[#E50914] text-white font-headline-md text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1.5 border border-white/20 shadow-[0_4px_14px_rgba(229,9,20,0.45)] transition-all shrink-0 cursor-pointer whitespace-nowrap">
+      <span class="material-symbols-outlined text-[16px]">install_mobile</span>
+      <span>Install App</span>
+    </button>
+  </div>
+</section>
+
+<!-- ================= NETFLIX FOOTER ================= -->
+<footer class="w-full py-12 bg-[#0a0a0a] border-t border-white/10 text-[#808080]">
+  <div class="max-w-6xl mx-auto px-6 md:px-12 space-y-6">
+    <div class="flex items-center gap-2.5">
+      <span class="w-6 h-6 rounded-sm bg-[#E50914] text-white font-netflix-display text-lg flex items-center justify-center">N</span>
+      <span class="font-netflix-display text-2xl tracking-wider text-white">NOVA<span class="text-[#E50914]">PLAY</span></span>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+      <a class="hover:underline" href="actors">Cast &amp; Creators</a>
+      <a class="hover:underline" href="privacy">Privacy Policy</a>
+      <a class="hover:underline" href="terms">Terms of Use</a>
+      <a class="hover:underline" href="#library">Help Center</a>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-white/10 text-[11px]">
+      <p>© <span id="year">2026</span> NOVA PLAY, Inc. Ultra HD 4K HDR Streaming &amp; Direct Cloud Download Hub.</p>
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 border border-white/25 text-white/80 font-bold text-[10px]">4K ULTRA HD</span>
+        <span class="px-2 py-0.5 border border-white/25 text-white/80 font-bold text-[10px]">DOLBY ATMOS</span>
+      </div>
+    </div>
+  </div>
+</footer>
+</div>
+
+<script>
+  // Sticky Netflix Header transition from transparent to solid black on scroll
+  window.addEventListener('scroll', () => {
+    const hdr = document.getElementById('novaPlayTopHeader') || document.getElementById('netflixTopHeader');
+    if (!hdr) return;
+    if (window.scrollY > 30) {
+      hdr.classList.remove('nf-header-top');
+      hdr.classList.add('nf-header-scrolled');
+    } else {
+      hdr.classList.add('nf-header-top');
+      hdr.classList.remove('nf-header-scrolled');
+    }
+  }, { passive: true });
+
+  if (location.hash === '#netflixRowsContainer') {
+    try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+  }
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./service-worker.js?v=v242').then(r => r.update().catch(() => {})).catch(() => {});
+  }
+  if ('caches' in window) {
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-43')) caches.delete(k); }));
+  }
+</script>
+<script type="module" src="assets/app.js?v=v242"></script>
+<script type="module" src="assets/maintenance.js?v=v191"></script>
+<script>
+  // Self-healing watchdog: if a transient mobile/network drop aborts app.js module load, retry once cleanly
+  setTimeout(function() {
+    if (!window.__novaAppLoaded) {
+      var s = document.createElement('script');
+      s.type = 'module';
+      s.src = 'assets/app.js?v=v242&retry=' + Date.now();
+      document.body.appendChild(s);
+    }
+  }, 4500);
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+

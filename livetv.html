@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="description" content="NOVA PLAY — Live TV Streaming Hub">
+  <title>Live TV — NOVA PLAY</title>
+  <link rel="manifest" href="manifest.webmanifest?v=v172">
+  <link rel="icon" type="image/png" href="assets/icon-192.png?v=v172">
+  <link rel="apple-touch-icon" href="assets/icon-192.png?v=v172">
+  <link href="https://fonts.googleapis.com" rel="preconnect">
+  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&amp;family=Manrope:wght@400;500;600;700;800&amp;family=Outfit:wght@500;600;700;800;900&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary-container": "#E50914",
+            "primary": "#ff1f2d",
+            "background": "#141414",
+            "surface": "#141414",
+            "surface-container": "#1c1c1c",
+            "on-surface-variant": "#b3b3b3"
+          },
+          fontFamily: {
+            "netflix-display": ["'Bebas Neue'", "Outfit", "sans-serif"],
+            "headline-md": ["Outfit", "sans-serif"],
+            "body-sm": ["Manrope", "sans-serif"]
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    [hidden] { display: none !important; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+    .live-dot { animation: livePulse 1.3s ease-in-out infinite; }
+    .channel-card.active {
+      border-color: #E50914 !important;
+      background: linear-gradient(145deg, rgba(229,9,20,0.22), rgba(24,24,28,0.95)) !important;
+      box-shadow: 0 0 0 1px rgba(229,9,20,0.5), 0 10px 26px rgba(229,9,20,0.22);
+    }
+    /* Android TV Remote D-Pad Focus Ring */
+    .channel-card:focus,
+    .channel-card:focus-visible,
+    #liveCategoryPills button:focus-visible,
+    #livePrevChBtn:focus-visible,
+    #liveNextChBtn:focus-visible,
+    #liveRetryBtn:focus-visible,
+    #liveFullscreenBtn:focus-visible {
+      outline: none !important;
+      border-color: #ffffff !important;
+      box-shadow: 0 0 0 3px #E50914, 0 0 24px rgba(229,9,20,0.8) !important;
+      transform: scale(1.03);
+      z-index: 10;
+    }
+  </style>
+</head>
+<body class="bg-[#141414] text-white antialiased min-h-screen flex flex-col pb-24 lg:pb-0">
+<!-- INSTANT 0ms NETFLIX-STYLE PAGE LOADER (OPTION 1) -->
+<div id="novaPageLoader" style="position:fixed;inset:0;z-index:9998;background:#08080a;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity 0.34s ease,visibility 0.34s ease;">
+  <style>
+    @keyframes novaNfSpin { to { transform: rotate(360deg); } }
+    @keyframes novaNfZoom { 0%,100% { transform: scale(0.96); opacity: 0.88; } 50% { transform: scale(1.04); opacity: 1; } }
+    #novaPageLoader.nova-loader-done { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+  </style>
+  <div style="font-family:'Bebas Neue','Outfit',sans-serif;font-size:48px;font-weight:900;letter-spacing:0.1em;color:#E50914;text-shadow:0 0 30px rgba(229,9,20,0.68);line-height:1;animation:novaNfZoom 1.8s ease-in-out infinite;">NOVAPLAY</div>
+  <div style="width:36px;height:36px;margin-top:16px;border-radius:50%;border:3px solid rgba(229,9,20,0.22);border-top-color:#E50914;animation:novaNfSpin 0.8s linear infinite;"></div>
+</div>
+<script>
+  window.__novaHidePageLoader = function() {
+    var el = document.getElementById('novaPageLoader');
+    if (!el || el.classList.contains('nova-loader-done')) return;
+    el.classList.add('nova-loader-done');
+    setTimeout(function(){ if (el && el.parentNode) el.remove(); }, 380);
+  };
+  window.addEventListener('load', function(){ setTimeout(window.__novaHidePageLoader, 250); });
+  setTimeout(window.__novaHidePageLoader, 1800);
+</script>
+
+<!-- HEADER -->
+<header class="fixed top-0 left-0 w-full z-50 bg-[#0a0a0a]/95 backdrop-blur-xl border-b border-white/10">
+  <div class="flex items-center justify-between gap-3 px-4 sm:px-6 md:px-12 h-16">
+    <div class="flex items-center gap-6">
+      <a class="flex items-center gap-2 no-underline shrink-0" href="./">
+        <span class="w-7 h-7 sm:w-8 sm:h-8 rounded bg-[#E50914] text-white font-netflix-display text-xl sm:text-2xl flex items-center justify-center shadow-[0_0_16px_rgba(229,9,20,0.65)]">N</span>
+        <span class="font-netflix-display text-2xl sm:text-3xl tracking-wider leading-none"><span class="text-[#E50914]">NOVA</span><span class="text-white">PLAY</span></span>
+      </a>
+      <nav class="hidden lg:flex items-center gap-6 text-[13.5px] font-medium">
+        <a class="text-[#e5e5e5] hover:text-white transition-colors" href="./">Home</a>
+        <a class="text-[#e5e5e5] hover:text-white transition-colors" href="./#library">Movies &amp; TV</a>
+        <a class="text-white font-bold flex items-center gap-1.5" href="livetv">
+          <span class="w-2 h-2 rounded-full bg-[#E50914] live-dot"></span>
+          <span>Live TV</span>
+        </a>
+        <a class="text-[#e5e5e5] hover:text-white transition-colors" href="actors">Actors</a>
+      </nav>
+    </div>
+
+    <div class="flex items-center gap-2.5 flex-1 justify-end max-w-md">
+      <div class="relative flex-1 max-w-[230px] sm:max-w-[260px]">
+        <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-white/60 text-[18px]">search</span>
+        <input id="liveSearchInput" type="search" autocomplete="off" placeholder="Search Live TV..." class="w-full bg-black/90 border border-white/25 focus:border-[#E50914] focus:ring-0 rounded-md pl-8 pr-3 py-1.5 text-xs text-white placeholder-white/50">
+      </div>
+      <button type="button" data-nova-my-downloads-trigger="1" aria-label="My Downloads" title="My Downloads" class="relative w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-white shrink-0">
+        <span class="material-symbols-outlined text-[22px]">download</span>
+        <span id="headerDownloadsBadge" hidden class="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E50914] text-white text-[9px] font-black flex items-center justify-center ring-2 ring-black">0</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- MAIN LIVE TV CANVAS -->
+<main class="flex-1 pt-20 pb-10 px-3.5 sm:px-6 md:px-12 max-w-[1440px] mx-auto w-full space-y-5">
+  <!-- LIVE VIDEO PLAYER SECTION -->
+  <section class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <div class="lg:col-span-8 space-y-3">
+      <div id="livePlayerWrap" class="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.92)]">
+        <video id="liveVideoEl" class="w-full h-full object-contain bg-black" controls playsinline autoplay></video>
+
+        <!-- Top Live Status Pill -->
+        <div class="absolute top-3 left-3 z-20 flex items-center gap-2 pointer-events-none">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E50914] text-white text-[10px] font-black tracking-wider uppercase shadow-lg">
+            <span class="w-1.5 h-1.5 rounded-full bg-white live-dot"></span>
+            <span>LIVE</span>
+          </span>
+          <span id="liveNowBadge" class="px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md border border-white/15 text-white text-[11px] font-bold max-w-[200px] sm:max-w-[300px] truncate">
+            Select a Channel
+          </span>
+        </div>
+
+        <!-- Smart TV Remote OSD Banner (visible in Fullscreen & Normal mode) -->
+        <div id="liveTvOsd" hidden class="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-4 py-2.5 rounded-2xl bg-black/85 backdrop-blur-xl border border-[#E50914]/60 shadow-[0_12px_40px_rgba(0,0,0,0.9)] flex items-center gap-3 max-w-[92%]">
+          <span id="liveTvOsdNum" class="px-2.5 py-1 rounded-lg bg-[#E50914] text-white font-netflix-display text-lg tracking-wider leading-none shrink-0">CH 01</span>
+          <div class="min-w-0">
+            <div id="liveTvOsdName" class="text-sm sm:text-base font-extrabold text-white truncate">Channel Name</div>
+            <div id="liveTvOsdCat" class="text-[11px] text-white/70 truncate">CH+ / CH- to switch • 0-9 to dial</div>
+          </div>
+        </div>
+
+        <!-- Smart TV Remote Numeric Channel Dial OSD -->
+        <div id="liveTvNumOsd" hidden class="absolute top-4 right-4 z-30 pointer-events-none px-4 py-2 rounded-xl bg-black/90 border-2 border-[#E50914] text-white font-netflix-display text-3xl tracking-widest shadow-2xl">00</div>
+
+        <!-- Loading / Status Overlay -->
+        <div id="livePlayerOverlay" class="absolute inset-0 z-10 bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center text-center p-5">
+          <div class="w-12 h-12 rounded-full border-2 border-[#E50914]/30 border-t-[#E50914] animate-spin mb-3" id="liveSpinner"></div>
+          <p id="liveOverlayTitle" class="text-sm sm:text-base font-headline-md font-extrabold text-white">Loading Live TV Channels...</p>
+          <p id="liveOverlaySub" class="text-xs text-[#b3b3b3] mt-1 max-w-sm">Connecting to NOVA PLAY M3U Live Stream Hub</p>
+        </div>
+      </div>
+
+      <!-- Now Playing Channel Bar -->
+      <div class="rounded-xl bg-[#18181c] border border-white/10 p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div id="nowPlayingLogoWrap" class="w-11 h-11 rounded-xl bg-black/80 border border-white/15 flex items-center justify-center overflow-hidden shrink-0">
+            <span class="material-symbols-outlined text-[#E50914] text-2xl">live_tv</span>
+          </div>
+          <div class="min-w-0">
+            <h1 id="nowPlayingTitle" class="text-sm sm:text-base font-headline-md font-extrabold text-white truncate">NOVA PLAY Live TV</h1>
+            <p id="nowPlayingMeta" class="text-[11px] text-[#a3a3a3] truncate">Select any channel below to start watching live</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0 flex-wrap">
+          <button id="livePrevChBtn" type="button" title="Previous Channel (CH-)" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold flex items-center gap-1 transition-all">
+            <span class="material-symbols-outlined text-[16px]">skip_previous</span>
+            <span class="hidden sm:inline">CH-</span>
+          </button>
+          <button id="liveNextChBtn" type="button" title="Next Channel (CH+)" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold flex items-center gap-1 transition-all">
+            <span class="hidden sm:inline">CH+</span>
+            <span class="material-symbols-outlined text-[16px]">skip_next</span>
+          </button>
+          <button id="liveRetryBtn" type="button" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold flex items-center gap-1.5 transition-all">
+            <span class="material-symbols-outlined text-[16px]">refresh</span>
+            <span>Reload</span>
+          </button>
+          <button id="liveFullscreenBtn" type="button" class="px-3 py-1.5 rounded-lg bg-[#E50914] hover:bg-[#f6121d] text-white text-xs font-bold flex items-center gap-1.5 transition-all">
+            <span class="material-symbols-outlined text-[16px]">fullscreen</span>
+            <span>Fullscreen</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT SIDE: Quick Category & Stats Panel -->
+    <div class="lg:col-span-4 rounded-2xl bg-[#18181c] border border-white/10 p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#E50914] live-dot"></span>
+          <h2 class="text-sm font-headline-md font-extrabold text-white uppercase tracking-wider">Live Channels</h2>
+        </div>
+        <span id="liveChannelCount" class="px-2 py-0.5 rounded bg-[#E50914]/20 border border-[#E50914]/40 text-[#ff6b72] text-[10px] font-extrabold">0 Channels</span>
+      </div>
+      <div id="liveCategoryPills" class="flex items-center gap-1.5 flex-wrap max-h-36 overflow-y-auto no-scrollbar"></div>
+    </div>
+  </section>
+
+  <!-- CHANNELS GRID -->
+  <section class="space-y-3">
+    <div id="liveChannelsGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 sm:gap-3"></div>
+  </section>
+</main>
+
+<!-- CLEAN GLASS FLOATING CAPSULE MOBILE BOTTOM NAVIGATION BAR -->
+<nav aria-label="Mobile Quick Navigation" class="fixed bottom-3.5 left-1/2 -translate-x-1/2 w-[90%] max-w-[360px] h-14 z-50 lg:hidden border border-white/15 rounded-full p-1.5 flex items-center justify-between">
+  <a href="./" aria-label="Home" title="Home" class="h-11 px-4 rounded-full text-white/80 hover:text-white flex items-center justify-center transition-colors duration-200 no-underline">
+    <span class="material-symbols-outlined text-[24px]">home</span>
+  </a>
+  <a href="livetv" data-pill-active="1" aria-label="Live TV" title="Live TV" class="h-11 px-5 rounded-full text-white flex items-center justify-center transition-colors duration-200 no-underline">
+    <span class="material-symbols-outlined text-[24px] text-white" style="font-variation-settings: 'FILL' 1;">live_tv</span>
+  </a>
+  <a href="./#library" aria-label="Movies" title="Movies" class="h-11 px-4 rounded-full text-white/80 hover:text-white flex items-center justify-center transition-colors duration-200 no-underline">
+    <span class="material-symbols-outlined text-[24px]">movie</span>
+  </a>
+  <a href="actors" aria-label="Actors" title="Actors" class="h-11 px-4 rounded-full text-white/80 hover:text-white flex items-center justify-center transition-colors duration-200 no-underline">
+    <span class="material-symbols-outlined text-[24px]">recent_actors</span>
+  </a>
+  <a href="./#library" aria-label="My NOVA" title="My NOVA" class="h-11 px-2.5 rounded-full flex items-center justify-center transition-colors duration-200 no-underline">
+    <span class="w-8 h-8 rounded-full bg-gradient-to-br from-[#E50914] to-[#99050d] ring-2 ring-white/90 text-white font-netflix-display text-sm font-black flex items-center justify-center shadow-lg">N</span>
+  </a>
+</nav>
+
+<script type="module" src="assets/livetv.js?v=v193"></script>
+<script type="module" src="assets/maintenance.js?v=v191"></script>
+</body>
+</html>

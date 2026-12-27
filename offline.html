@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0a0d">
+  <title>Offline — NOVA PLAY</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      min-height: 100vh;
+      background: radial-gradient(circle at 50% 18%, rgba(229, 9, 20, 0.22) 0%, #0d0d10 48%, #070709 100%);
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      overflow-x: hidden;
+    }
+    @keyframes radarPulse {
+      0% { transform: scale(0.85); opacity: 0.75; }
+      70% { transform: scale(1.65); opacity: 0; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+    @keyframes dotBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+    .card {
+      position: relative;
+      width: 100%;
+      max-width: 400px;
+      background: linear-gradient(165deg, rgba(26, 26, 32, 0.94) 0%, rgba(14, 14, 18, 0.98) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-top: 3px solid #E50914;
+      border-radius: 24px;
+      padding: 32px 24px 26px;
+      text-align: center;
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.92), 0 0 50px rgba(229, 9, 20, 0.18);
+    }
+    .radar-wrap {
+      position: relative;
+      width: 92px;
+      height: 92px;
+      margin: 0 auto 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .radar-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1.5px solid rgba(229, 9, 20, 0.65);
+      animation: radarPulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    .radar-ring.r2 {
+      animation-delay: 1.2s;
+    }
+    .logo-badge {
+      position: relative;
+      z-index: 2;
+      width: 72px;
+      height: 72px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, #16161a 0%, #3a1014 55%, #8e0810 100%);
+      border: 1.5px solid rgba(255, 255, 255, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 12px 30px rgba(229, 9, 20, 0.4);
+    }
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(229, 9, 20, 0.15);
+      border: 1px solid rgba(229, 9, 20, 0.42);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #ff6b72;
+      margin-bottom: 14px;
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ff3b46;
+      animation: dotBlink 1.3s ease-in-out infinite;
+    }
+    h1 {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+      color: #ffffff;
+    }
+    p.desc {
+      font-size: 13px;
+      line-height: 1.55;
+      color: #a3a3ad;
+      margin-bottom: 22px;
+    }
+    .btn-row {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .btn-primary {
+      width: 100%;
+      height: 46px;
+      border-radius: 13px;
+      background: linear-gradient(90deg, #E50914 0%, #b80710 100%);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 8px 24px rgba(229, 9, 20, 0.45);
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-secondary {
+      width: 100%;
+      height: 42px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #e5e5e5;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+    .dl-list {
+      margin-top: 16px;
+      text-align: left;
+      max-height: 210px;
+      overflow-y: auto;
+      display: none;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      padding-top: 12px;
+    }
+    .dl-item {
+      padding: 9px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      margin-bottom: 8px;
+    }
+    .dl-title { font-size: 12.5px; font-weight: 700; color: #fff; }
+    .dl-meta { font-size: 10.5px; color: #a3a3a3; margin-top: 2px; }
+    .brand-foot {
+      margin-top: 20px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: rgba(255, 255, 255, 0.35);
+      text-transform: uppercase;
+    }
+    .online-ok .status-chip {
+      background: rgba(29, 185, 84, 0.18);
+      border-color: rgba(29, 185, 84, 0.5);
+      color: #46d369;
+    }
+    .online-ok .status-dot { background: #46d369; }
+  </style>
+</head>
+<body>
+  <main class="card" id="offlineCard">
+    <div class="radar-wrap">
+      <div class="radar-ring"></div>
+      <div class="radar-ring r2"></div>
+      <div class="logo-badge">
+        <svg width="42" height="42" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M22 76V30C22 24 28 22 31 27L49 67C52 73 57 72 57 66V31C57 26 62 24 66 27L82 39C86 42 86 47 82 50L67 60" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+    </div>
+
+    <div class="status-chip">
+      <span class="status-dot"></span>
+      <span id="statusLabel">SIGNAL LOST • OFFLINE</span>
+    </div>
+
+    <h1 id="headline">No Internet Connection</h1>
+    <p class="desc" id="subdesc">
+      Please turn on Wi-Fi or Mobile Data and tap <strong>Retry Connection</strong>.
+    </p>
+
+    <div class="btn-row">
+      <button type="button" id="retryBtn" class="btn-primary">
+        <span>🔄</span>
+        <span>Retry Connection</span>
+      </button>
+      <button type="button" id="viewDownloadsBtn" class="btn-secondary">
+        <span>📥</span>
+        <span>View My Downloads</span>
+      </button>
+    </div>
+
+    <div id="offlineDlList" class="dl-list"></div>
+    <div class="brand-foot">NOVA PLAY • 4K CINEMA HUB</div>
+  </main>
+
+  <script>
+    const card = document.getElementById('offlineCard');
+    const statusLabel = document.getElementById('statusLabel');
+    const headline = document.getElementById('headline');
+    const retryBtn = document.getElementById('retryBtn');
+    const dlBtn = document.getElementById('viewDownloadsBtn');
+    const dlList = document.getElementById('offlineDlList');
+
+    function handleReconnect() {
+      card.classList.add('online-ok');
+      statusLabel.textContent = 'BACK ONLINE • RECONNECTING';
+      headline.textContent = 'Connection Restored!';
+      setTimeout(() => { location.replace('./'); }, 650);
+    }
+
+    window.addEventListener('online', handleReconnect);
+
+    retryBtn.addEventListener('click', async () => {
+      retryBtn.disabled = true;
+      retryBtn.innerHTML = '<span>⏳</span><span>Checking Signal...</span>';
+      try {
+        const res = await fetch('./manifest.webmanifest?ping=' + Date.now(), { cache: 'no-store' });
+        if (res.ok) {
+          handleReconnect();
+          return;
+        }
+      } catch {}
+      setTimeout(() => {
+        retryBtn.disabled = false;
+        retryBtn.innerHTML = '<span>🔄</span><span>Retry Connection</span>';
+      }, 600);
+    });
+
+    dlBtn.addEventListener('click', () => {
+      const showing = dlList.style.display === 'block';
+      if (showing) { dlList.style.display = 'none'; return; }
+      let items = [];
+      try { items = JSON.parse(localStorage.getItem('nova_user_downloads_history') || '[]'); } catch {}
+      if (!Array.isArray(items) || !items.length) {
+        dlList.innerHTML = '<div class="dl-item"><div class="dl-title">No Saved Downloads</div><div class="dl-meta">Downloaded movies &amp; episodes will appear here.</div></div>';
+      } else {
+        dlList.innerHTML = items.slice(0, 15).map(it =>
+          '<div class="dl-item"><div class="dl-title">' + String(it.title || '').replace(/[<>&]/g, '') +
+          '</div><div class="dl-meta">' + String(it.subtitle || '').replace(/[<>&]/g, '') +
+          ' • ' + String(it.quality || 'HD').replace(/[<>&]/g, '') + '</div></div>'
+        ).join('');
+      }
+      dlList.style.display = 'block';
+    });
+  </script>
+</body>
+</html>

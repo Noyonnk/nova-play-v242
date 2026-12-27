@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
+  <meta name="theme-color" content="#0a0a0a"/>
+  <title>NOVA PLAY - Actors &amp; Cast Explorer</title>
+  <link rel="manifest" href="manifest.webmanifest"/>
+  <style id="nova-maintenance-cloak">
+    /* Instant render without maintenance cloak delay */
+    html:not(.maintenance-ready) { background: #0a0a0a !important; }
+    @keyframes novaLogoSweep {
+      0% { background-position: 200% 0; }
+      100% { background-position: -60% 0; }
+    }
+    @keyframes novaBadgeSweep {
+      0%, 15% { transform: translateX(-140%) skewX(-22deg); }
+      55%, 100% { transform: translateX(220%) skewX(-22deg); }
+    }
+    .nova-badge-reflex { position: relative; overflow: hidden; }
+    .nova-badge-reflex::after {
+      content: ""; position: absolute; inset: 0; width: 55%;
+      background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.65) 50%, rgba(255,255,255,0) 100%);
+      transform: translateX(-140%) skewX(-22deg);
+      animation: novaBadgeSweep 2.6s ease-in-out infinite; pointer-events: none;
+    }
+    .nova-text-reflex-red {
+      background: linear-gradient(110deg, #E50914 0%, #E50914 38%, #ffffff 49%, #ff7a82 55%, #E50914 66%, #E50914 100%);
+      background-size: 240% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important;
+      animation: novaLogoSweep 2.6s ease-in-out infinite;
+    }
+    .nova-text-reflex-white {
+      background: linear-gradient(110deg, #ffffff 0%, #ffffff 38%, #ff1f2d 49%, #ffffff 56%, #d9d9d9 66%, #ffffff 100%);
+      background-size: 240% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important;
+      animation: novaLogoSweep 2.6s ease-in-out infinite; animation-delay: 0.14s;
+    }
+  </style>
+  <!-- Material Symbols Outlined -->
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+  <!-- Google Fonts Outfit & Manrope -->
+  <link href="https://fonts.googleapis.com" rel="preconnect"/>
+  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;family=Outfit:wght@500;600;700;800;900&amp;display=swap" rel="stylesheet"/>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-fixed-dim": "#ffb1c3",
+            "secondary": "#e5e5e5",
+            "on-error": "#ffffff",
+            "surface-dim": "#0b0b0b",
+            "on-secondary-fixed-variant": "#b81d24",
+            "on-tertiary-fixed": "#3f0019",
+            "primary": "#ff1f2d",
+            "outline-variant": "#333333",
+            "inverse-on-surface": "#141414",
+            "on-primary-fixed-variant": "#8c0009",
+            "error": "#ff4d4d",
+            "on-secondary-container": "#ffffff",
+            "surface-container-lowest": "#0a0a0a",
+            "primary-container": "#E50914",
+            "error-container": "#8c0009",
+            "inverse-primary": "#E50914",
+            "secondary-container": "#b81d24",
+            "on-surface-variant": "#b3b3b3",
+            "primary-fixed": "#ffd6d8",
+            "inverse-surface": "#ffffff",
+            "surface-bright": "#3a3a3a",
+            "on-error-container": "#ffdad6",
+            "on-tertiary-container": "#9e0049",
+            "on-primary-container": "#ffffff",
+            "surface": "#141414",
+            "surface-container": "#1c1c1c",
+            "on-tertiary-fixed-variant": "#8f0041",
+            "on-primary-fixed": "#ffffff",
+            "tertiary": "#ffd2da",
+            "on-secondary-fixed": "#2a0004",
+            "on-tertiary": "#66002c",
+            "tertiary-container": "#ff4d57",
+            "surface-tint": "#E50914",
+            "tertiary-fixed": "#ffd9e0",
+            "on-background": "#ffffff",
+            "surface-variant": "#262626",
+            "outline": "#808080",
+            "primary-fixed-dim": "#ff4d57",
+            "secondary-fixed": "#ffe5e7",
+            "on-secondary": "#ffffff",
+            "surface-container-high": "#242424",
+            "surface-container-highest": "#333333",
+            "surface-container-low": "#181818",
+            "secondary-fixed-dim": "#ffb3b8",
+            "on-surface": "#ffffff",
+            "background": "#141414",
+            "on-primary": "#ffffff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.375rem",
+            "xl": "0.5rem",
+            "2xl": "0.75rem",
+            "full": "9999px"
+          },
+          "fontFamily": {
+            "body-sm": ["Manrope", "sans-serif"],
+            "headline-lg-mobile": ["Outfit", "sans-serif"],
+            "title-sm": ["Outfit", "sans-serif"],
+            "headline-lg": ["Outfit", "sans-serif"],
+            "body-lg": ["Manrope", "sans-serif"],
+            "label-md": ["Outfit", "sans-serif"],
+            "body-md": ["Manrope", "sans-serif"],
+            "display-xl-mobile": ["Outfit", "sans-serif"],
+            "headline-md": ["Outfit", "sans-serif"],
+            "display-xl": ["Outfit", "sans-serif"],
+            "badge-sm": ["Outfit", "sans-serif"]
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    [hidden] { display: none !important; }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      display: inline-block;
+      vertical-align: middle;
+      line-height: 1;
+    }
+    .neon-cyan-glow {
+      box-shadow: 0 4px 20px -2px rgba(229, 9, 20, 0.55);
+    }
+    .hover-card-glow {
+      transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+    }
+    .hover-card-glow:hover {
+      box-shadow: 0 14px 32px -6px rgba(0, 0, 0, 0.92), 0 0 0 1.5px rgba(229, 9, 20, 0.75);
+      border-color: rgba(229, 9, 20, 0.85);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    /* Maintenance Overlay */
+    .maintenance-screen { position: fixed; inset: 0; z-index: 9999; background: #0a0a0a; display: flex; align-items: center; justify-content: center; padding: 1.5rem; }
+    .space-maintenance-panel { max-width: 440px; width: 100%; padding: 2.5rem; text-align: center; background: rgba(24, 24, 24, 0.92); border: 1px solid rgba(229, 9, 20, 0.35); border-radius: 0.75rem; }
+    @keyframes novaLogoSweep {
+      0% { background-position: 200% 0; }
+      100% { background-position: -60% 0; }
+    }
+    @keyframes novaBadgeSweep {
+      0%, 15% { transform: translateX(-140%) skewX(-22deg); }
+      55%, 100% { transform: translateX(220%) skewX(-22deg); }
+    }
+    .nova-badge-reflex { position: relative; overflow: hidden; }
+    .nova-badge-reflex::after {
+      content: ""; position: absolute; inset: 0; width: 55%;
+      background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.65) 50%, rgba(255,255,255,0) 100%);
+      transform: translateX(-140%) skewX(-22deg);
+      animation: novaBadgeSweep 2.6s ease-in-out infinite; pointer-events: none;
+    }
+    .nova-text-reflex-red {
+      background: linear-gradient(110deg, #E50914 0%, #E50914 38%, #ffffff 49%, #ff7a82 55%, #E50914 66%, #E50914 100%);
+      background-size: 240% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important;
+      animation: novaLogoSweep 2.6s ease-in-out infinite;
+    }
+    .nova-text-reflex-white {
+      background: linear-gradient(110deg, #ffffff 0%, #ffffff 38%, #ff1f2d 49%, #ffffff 56%, #d9d9d9 66%, #ffffff 100%);
+      background-size: 240% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important;
+      animation: novaLogoSweep 2.6s ease-in-out infinite; animation-delay: 0.14s;
+    }
+  </style>
+</head>
+<body class="bg-[#141414] text-on-surface min-h-screen selection:bg-primary-container selection:text-white antialiased flex flex-col font-body-md text-body-md pb-16 lg:pb-0">
+<!-- INSTANT 0ms NETFLIX-STYLE PAGE LOADER (OPTION 1) -->
+<div id="novaPageLoader" style="position:fixed;inset:0;z-index:9998;background:#08080a;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity 0.34s ease,visibility 0.34s ease;">
+  <style>
+    @keyframes novaNfSpin { to { transform: rotate(360deg); } }
+    @keyframes novaNfZoom { 0%,100% { transform: scale(0.96); opacity: 0.88; } 50% { transform: scale(1.04); opacity: 1; } }
+    #novaPageLoader.nova-loader-done { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+  </style>
+  <div style="font-family:'Bebas Neue','Outfit',sans-serif;font-size:48px;font-weight:900;letter-spacing:0.1em;color:#E50914;text-shadow:0 0 30px rgba(229,9,20,0.68);line-height:1;animation:novaNfZoom 1.8s ease-in-out infinite;">NOVAPLAY</div>
+  <div style="width:36px;height:36px;margin-top:16px;border-radius:50%;border:3px solid rgba(229,9,20,0.22);border-top-color:#E50914;animation:novaNfSpin 0.8s linear infinite;"></div>
+</div>
+<script>
+  window.__novaHidePageLoader = function() {
+    var el = document.getElementById('novaPageLoader');
+    if (!el || el.classList.contains('nova-loader-done')) return;
+    el.classList.add('nova-loader-done');
+    setTimeout(function(){ if (el && el.parentNode) el.remove(); }, 380);
+  };
+  window.addEventListener('load', function(){ setTimeout(window.__novaHidePageLoader, 250); });
+  setTimeout(window.__novaHidePageLoader, 1800);
+</script>
+
+<!-- NETFLIX TOP NAVIGATION BAR -->
+<header class="fixed top-0 left-0 w-full z-50 bg-[#0a0a0a]/95 backdrop-blur-xl border-b border-white/10 shadow-2xl">
+  <div class="flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 md:px-12 h-16 sm:h-[68px] w-full max-w-[1600px] mx-auto">
+    <!-- Brand Logo / Identity -->
+    <div class="flex items-center gap-2 sm:gap-5 lg:gap-8">
+      <button id="menuBtn" type="button" hidden aria-label="Menu" class="hidden">
+        <span class="material-symbols-outlined text-xl">menu</span>
+      </button>
+
+      <a class="flex items-center gap-2 group shrink-0 no-underline" href="./" aria-label="NOVA PLAY Home">
+        <span class="nova-badge-reflex w-7 h-7 sm:w-8 sm:h-8 rounded bg-[#E50914] text-white font-headline-md font-black text-base sm:text-lg flex items-center justify-center shadow-[0_0_16px_rgba(229,9,20,0.65)]">N</span>
+        <span class="font-headline-md font-black tracking-tighter text-lg sm:text-xl md:text-2xl"><span class="nova-text-reflex-red">NOVA</span><span class="nova-text-reflex-white">PLAY</span></span>
+      </a>
+
+      <!-- Desktop Navigation Links -->
+      <nav class="hidden lg:flex items-center gap-6 text-[13.5px] font-medium">
+        <a class="text-on-surface-variant hover:text-white transition-colors" href="./">Home</a>
+        <a class="text-on-surface-variant hover:text-white transition-colors" href="./#library">TV Shows</a>
+        <a class="text-on-surface-variant hover:text-white transition-colors" href="./#library">Movies</a>
+        <a class="text-white font-bold border-b-2 border-primary-container pb-1" href="actors">Actors</a>
+        <a class="text-on-surface-variant hover:text-white transition-colors" href="./#comingSoonSection">New &amp; Popular</a>
+      </nav>
+    </div>
+
+    <!-- Right Actions -->
+    <div class="flex items-center gap-2 sm:gap-3">
+      <!-- Instant Search Field -->
+      <div class="relative hidden sm:block w-52 xl:w-64">
+        <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">search</span>
+        <input id="navActorSearch" class="w-full pl-9 pr-3 py-1.5 bg-black/75 border border-white/20 rounded-md text-xs sm:text-[13px] text-white placeholder:text-outline focus:outline-none focus:border-white focus:ring-0 transition-all" placeholder="Search cast, stars..." type="text"/>
+      </div>
+      <!-- Trailing Icon Actions -->
+      <div id="notifyWrap" class="relative shrink-0">
+        <button id="notifyBellBtn" type="button" aria-label="Notifications" title="New Arrivals" class="relative w-9 h-9 rounded-md flex items-center justify-center bg-white/5 hover:bg-white/15 border border-white/10 text-white transition-all">
+          <span class="material-symbols-outlined text-[20px]">notifications</span>
+          <span id="notifyDot" hidden class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary-container"></span>
+        </button>
+        <div id="notifyDropdown" hidden style="background-color: #141414 !important;" class="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 sm:w-80 md:w-96 top-16 sm:top-full sm:mt-2 z-[65] bg-[#141414] border border-white/15 rounded-lg shadow-2xl overflow-hidden max-h-[72vh] overflow-y-auto"></div>
+      </div>
+      <a href="./#library" class="w-9 h-9 rounded-md flex items-center justify-center bg-white/5 hover:bg-white/15 border border-white/10 text-white transition-all" title="My List">
+        <span class="material-symbols-outlined text-[20px]">bookmark</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Mobile Nav -->
+  <nav id="mainNav" hidden class="lg:hidden border-t border-white/10 bg-[#0f0f0f]/98 px-5 py-4 flex flex-col gap-2.5 text-sm font-semibold">
+    <a class="text-white hover:text-primary-container py-1" href="./">Home</a>
+    <a class="text-on-surface-variant hover:text-white py-1" href="./#library">Movies &amp; TV Shows</a>
+    <a class="text-primary font-bold py-1" href="actors">Actors</a>
+    <a class="text-on-surface-variant hover:text-white py-1" href="./#comingSoonSection">New &amp; Popular</a>
+  </nav>
+</header>
+
+<!-- MAIN WRAPPER -->
+<main class="flex-grow pt-20 pb-12">
+  <div class="max-w-[1440px] mx-auto px-4 sm:px-6 md:px-12 space-y-4">
+    <!-- NETFLIX TALENT HERO HEADER -->
+    <section class="relative rounded-xl overflow-hidden bg-gradient-to-r from-[#181818] via-[#1c1c1c] to-[#0f0f0f] border border-white/10 px-4 py-4 md:px-6 md:py-5 shadow-xl">
+      <div class="absolute -right-20 -top-24 w-96 h-96 bg-primary-container/15 rounded-full blur-3xl pointer-events-none"></div>
+      <div class="relative z-10 max-w-3xl space-y-1.5">
+        <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-primary-container text-white font-badge-sm text-[10px] tracking-wider uppercase font-extrabold">
+          <span>N</span>
+          <span>CAST &amp; CREATORS SPOTLIGHT</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-headline-md font-extrabold text-white tracking-tight">Explore Film Talent &amp; Actors</h1>
+        <p class="text-xs sm:text-sm text-on-surface-variant max-w-xl leading-relaxed">Browse actors and stars in the NOVA PLAY catalog. Click any performer to stream or download their complete 4K UHD &amp; 1080p filmography.</p>
+        <div class="pt-1 flex flex-wrap items-center gap-3 text-on-surface-variant text-xs">
+          <div class="flex items-center gap-1">
+            <span class="material-symbols-outlined text-primary-container text-[15px]">movie</span>
+            <span id="statTotalMovies" class="text-white font-bold">1,840+</span>
+            <span>Titles</span>
+          </div>
+          <div class="h-3 w-px bg-white/15"></div>
+          <div class="flex items-center gap-1">
+            <span class="material-symbols-outlined text-[#46d369] text-[15px]">verified</span>
+            <span id="statTotalActors" class="text-white font-bold">480+</span>
+            <span>Verified Stars</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEARCH, FILTER TABS & CONTROL TOOLBAR -->
+    <section class="space-y-2">
+      <div class="bg-[#181818] rounded-xl border border-white/10 px-3 py-2.5 md:px-4 md:py-3 space-y-2.5 shadow-lg">
+        <!-- Top Row: Main Search & Gender / Role Tabs -->
+        <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
+          <!-- Realtime Search Input -->
+          <div class="relative flex-1 max-w-xl">
+            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[16px]">search</span>
+            <input id="actorSearchInput" class="w-full pl-9 pr-4 py-1.5 bg-black border border-white/20 rounded-md text-xs text-white placeholder:text-outline focus:outline-none focus:border-white focus:ring-0 transition-all h-9" placeholder="Search by actor name or film industry..." type="text" value=""/>
+          </div>
+          <!-- Role / Gender Switch Tabs -->
+          <div class="flex items-center bg-black/70 rounded-md p-1 border border-white/10 overflow-x-auto no-scrollbar gap-1" role="tablist">
+            <button type="button" data-gender="all" class="actor-tab px-3 py-1 rounded bg-primary-container text-white font-label-md text-[11px] font-bold whitespace-nowrap shadow-sm transition-all">
+              All Actors
+            </button>
+            <button type="button" data-gender="male" class="actor-tab px-3 py-1 rounded text-on-surface-variant hover:text-white font-label-md text-[11px] whitespace-nowrap transition-colors">
+              Male Actors
+            </button>
+            <button type="button" data-gender="female" class="actor-tab px-3 py-1 rounded text-on-surface-variant hover:text-white font-label-md text-[11px] whitespace-nowrap transition-colors">
+              Female Actors
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom Row: Dynamic Category Filter Pills & Sort Selector -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 pt-2 border-t border-white/10">
+          <div id="actorCategories" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
+          <!-- Sort By -->
+          <div class="flex items-center gap-2 self-end md:self-auto shrink-0 text-xs">
+            <span class="text-on-surface-variant text-[11px]">Sort:</span>
+            <select id="actorSortSelect" class="bg-black border border-white/20 text-white rounded-md py-1 px-2.5 text-[11px] font-semibold focus:border-primary-container focus:ring-0">
+              <option value="az">Alphabetical (A–Z)</option>
+              <option value="movies">Most Movies</option>
+              <option value="popular">Top Trending</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Result Count & Quick View Details -->
+      <div class="flex items-center justify-between px-1 text-on-surface-variant font-label-md text-[11px] uppercase tracking-wider">
+        <div class="flex items-center gap-1.5">
+          <span class="inline-block w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+          <span id="actorCount">LOADING TALENT PROFILES…</span>
+        </div>
+        <span id="actorPageInfo">PAGE 1 OF 1</span>
+      </div>
+    </section>
+
+    <!-- ACTOR GRID / TALENT SHOWCASE (3 cols on Mobile, 4 on SM, 5 on MD, 6 on LG/XL) -->
+    <section id="actorsGrid" class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 sm:gap-3.5">
+      <div class="col-span-full py-16 text-center text-outline font-label-md text-xs">Loading actor profiles…</div>
+    </section>
+
+    <!-- NUMBERED PAGINATION CONTROL -->
+    <section id="actorPaginationWrap" class="pt-6 flex items-center justify-center" hidden>
+      <nav id="actorPagination" class="inline-flex items-center gap-1.5 p-1.5 rounded-lg bg-[#181818] border border-white/10 shadow-lg"></nav>
+    </section>
+  </div>
+</main>
+
+<!-- 18+ RESTRICTED VAULT MODAL -->
+<div id="actorPinModal" hidden role="dialog" aria-modal="true" aria-labelledby="actorPinTitle" class="fixed inset-0 z-[100] bg-black/85 backdrop-blur-xl hidden items-center justify-center p-4">
+  <div class="bg-[#181818] border border-primary-container/50 rounded-xl max-w-md w-full p-6 relative shadow-2xl">
+    <button id="actorPinClose" type="button" aria-label="Close" class="absolute top-4 right-4 w-8 h-8 rounded-md bg-white/10 text-on-surface-variant hover:text-white flex items-center justify-center">×</button>
+    <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-primary-container/20 border border-primary-container text-primary text-[10px] font-bold uppercase mb-3">
+      <span class="material-symbols-outlined text-xs">lock</span>
+      <span>MATURE 18+ VAULT</span>
+    </div>
+    <h2 id="actorPinTitle" class="text-xl font-headline-md font-bold text-white mb-1">18+ Vault Access</h2>
+    <p class="text-xs sm:text-sm text-on-surface-variant mb-5">Enter the 4–8 digit PIN set by the administrator to unlock restricted actor profiles.</p>
+    <form id="actorPinForm" class="space-y-3">
+      <input id="actorPinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="••••" required class="w-full bg-black border border-white/25 rounded-md px-4 py-3 text-center tracking-widest text-lg font-bold text-white focus:outline-none focus:border-primary-container"/>
+      <button type="submit" class="w-full py-3 rounded-md bg-primary-container hover:bg-[#f6121d] text-white text-xs sm:text-sm font-bold neon-cyan-glow transition-all">UNLOCK 18+ VAULT</button>
+      <p id="actorPinMessage" class="text-xs text-error text-center min-h-[18px]" role="status"></p>
+    </form>
+  </div>
+</div>
+
+<!-- CLEAN GLASS FLOATING CAPSULE MOBILE BOTTOM NAVIGATION BAR -->
+<nav aria-label="Mobile Quick Navigation" class="fixed bottom-3.5 left-1/2 -translate-x-1/2 w-[90%] max-w-[360px] h-14 z-50 lg:hidden border border-white/15 rounded-full p-1.5 flex items-center justify-between">
+  <a href="./" aria-label="Home" title="Home" class="h-11 px-4 rounded-full text-white/80 hover:text-white flex items-center justify-center transition-colors duration-200 no-underline">
+    <span class="material-symbols-outlined text-[24px]">home</span>
+  </a>
+  <a href="./#library" aria-label="Movies" title="Movies" class="h-11 px-4 rounded-full text-white/80 hover:text-white flex items-center justify-center transition-colors duration-200 no-underline">
+    <span class="material-symbols-outlined text-[24px]">movie</span>
+  </a>
+  <a href="actors" data-pill-active="1" aria-label="Actors" title="Actors" class="h-11 px-5 rounded-full text-white flex items-center justify-center transition-colors duration-200 no-underline">
+    <span class="material-symbols-outlined text-[24px] text-white" style="font-variation-settings: 'FILL' 1;">recent_actors</span>
+  </a>
+  <a href="devices" aria-label="Devices" title="Devices" class="h-11 px-4 rounded-full text-white/80 hover:text-white flex items-center justify-center transition-colors duration-200 no-underline">
+    <span class="material-symbols-outlined text-[24px]">devices</span>
+  </a>
+  <a href="./#library" aria-label="My NOVA" title="My NOVA" class="h-11 px-2.5 rounded-full flex items-center justify-center transition-colors duration-200 no-underline">
+    <span class="w-8 h-8 rounded-full bg-gradient-to-br from-[#E50914] to-[#99050d] ring-2 ring-white/90 text-white font-netflix-display text-sm font-black flex items-center justify-center shadow-lg">N</span>
+  </a>
+</nav>
+
+<!-- FOOTER -->
+<footer class="w-full py-10 bg-[#0a0a0a] border-t border-white/10">
+  <div class="flex flex-col md:flex-row items-center justify-between px-6 md:px-12 max-w-7xl mx-auto gap-6">
+    <div class="flex items-center gap-2">
+      <span class="w-6 h-6 rounded bg-primary-container text-white font-black text-xs flex items-center justify-center">N</span>
+      <span class="text-base font-headline-md font-black text-white">NOVA <span class="text-primary-container">PLAY</span></span>
+    </div>
+    <nav class="flex flex-wrap items-center justify-center gap-5 text-xs font-medium">
+      <a class="text-on-surface-variant hover:text-white transition-colors" href="privacy">Privacy Policy</a>
+      <a class="text-on-surface-variant hover:text-white transition-colors" href="terms">Terms of Service</a>
+      <a class="text-on-surface-variant hover:text-white transition-colors" href="devices">Supported Devices</a>
+      <a class="text-on-surface-variant hover:text-white transition-colors" href="./#comingSoonSection">New &amp; Popular</a>
+    </nav>
+    <p class="text-xs text-outline text-center md:text-right">
+      © <span id="year">2026</span> NOVA PLAY. All rights reserved.
+    </p>
+  </div>
+</footer>
+
+<script type="module" src="assets/actors.js?v=v189"></script>
+<script type="module" src="assets/maintenance.js?v=v189"></script>
+</body>
+</html>
+
+
+
+
+
+
+
+
