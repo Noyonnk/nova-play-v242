@@ -178,8 +178,18 @@ html[data-ott-theme]:not([data-ott-theme="netflix"]) [class~="hover:border-[#E50
 html[data-ott-theme]:not([data-ott-theme="netflix"]) .group:hover [class~="group-hover:border-[#E50914]"] {
   border-color: var(--ott-accent) !important;
 }
-html[data-ott-theme]:not([data-ott-theme="netflix"]) .glow-cyan-btn {
+html[data-ott-theme]:not([data-ott-theme="netflix"]) .glow-cyan-btn,
+html[data-ott-theme]:not([data-ott-theme="netflix"]) .cyan-glow,
+html[data-ott-theme]:not([data-ott-theme="netflix"]) .cyan-glow-subtle,
+html[data-ott-theme]:not([data-ott-theme="netflix"]) [class*="rgba(229,9,20"] {
   box-shadow: 0 6px 24px var(--ott-accent-soft) !important;
+}
+html[data-ott-theme]:not([data-ott-theme="netflix"]) .poster-glow:hover {
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.92), 0 0 0 1.5px var(--ott-accent-border) !important;
+}
+html[data-ott-theme]:not([data-ott-theme="netflix"]) .nf-top10-card:hover .nf-top10-num {
+  -webkit-text-stroke: 3.5px var(--ott-accent) !important;
+  color: var(--ott-bg-deep) !important;
 }
 html[data-ott-theme]:not([data-ott-theme="netflix"]) #novaBootLoader {
   background-color: var(--ott-bg-deep) !important;
@@ -224,9 +234,10 @@ html[data-ott-theme]:not([data-ott-theme="netflix"]) .nf-header-scrolled {
   border-bottom: 1px solid var(--ott-border) !important;
 }
 
-/* Hide Netflix-only 'N' corner stickers & green '98% Match' pills in Hotstar, Prime & Apple TV+ */
+/* Hide Netflix-only 'N' corner stickers, green '98% Match' pills, and orphaned leading bullet in Hotstar, Prime & Apple TV+ */
 html[data-ott-theme]:not([data-ott-theme="netflix"]) .ott-netflix-n-mark,
-html[data-ott-theme]:not([data-ott-theme="netflix"]) .ott-match-badge {
+html[data-ott-theme]:not([data-ott-theme="netflix"]) .ott-match-badge,
+html[data-ott-theme]:not([data-ott-theme="netflix"]) .ott-match-badge + .ott-hero-dot {
   display: none !important;
 }
 
@@ -365,8 +376,7 @@ html[data-ott-theme="prime"] #mobileNetflixPillsBar > * {
   color: #93A4B5 !important;
   font-weight: 700 !important;
 }
-html[data-ott-theme="prime"] #mobileNetflixPillsBar > *:hover,
-html[data-ott-theme="prime"] #mobileNetflixPillsBar > a {
+html[data-ott-theme="prime"] #mobileNetflixPillsBar > *:hover {
   color: #ffffff !important;
   border-bottom-color: #00A8E1 !important;
 }
@@ -376,9 +386,9 @@ html[data-ott-theme="appletv"] #mobileNetflixPillsBar > * {
   backdrop-filter: blur(22px) !important;
   color: #F5F5F7 !important;
 }
-html[data-ott-theme="appletv"] #mobileNetflixPillsBar > a {
-  background: #ffffff !important;
-  color: #09090B !important;
+html[data-ott-theme="appletv"] #mobileNetflixPillsBar > *:hover {
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
 }
 
 /* Search Input Style per OTT */
@@ -446,7 +456,8 @@ html[data-ott-theme="hotstar"] #heroMobileListBtn {
   background: rgba(255, 255, 255, 0.14) !important;
   border-color: rgba(255, 255, 255, 0.20) !important;
 }
-html[data-ott-theme="hotstar"] #heroMobileListBtn .ott-hero-list-label {
+html[data-ott-theme="hotstar"] #heroMobileListBtn .ott-hero-list-label,
+html[data-ott-theme="hotstar"] #heroMobileListBtn > span:not(.material-symbols-outlined) {
   display: none !important;
 }
 
@@ -467,8 +478,24 @@ html[data-ott-theme="prime"] .ott-mobile-hero-card {
   box-shadow: none !important;
   background: #00050D !important;
 }
+html[data-ott-theme="prime"] #heroMobilePrev,
+html[data-ott-theme="prime"] #heroMobileNext {
+  top: 12px !important;
+  transform: none !important;
+  width: 30px !important;
+  height: 30px !important;
+  background: rgba(0, 5, 13, 0.62) !important;
+  backdrop-filter: blur(10px) !important;
+}
+html[data-ott-theme="prime"] #heroMobilePrev {
+  left: auto !important;
+  right: 48px !important;
+}
+html[data-ott-theme="prime"] #heroMobileNext {
+  right: 12px !important;
+}
 html[data-ott-theme="prime"] .ott-mobile-hero-grad {
-  background: linear-gradient(180deg, rgba(0,5,13,0.20) 0%, rgba(0,5,13,0.45) 50%, #00050D 100%) !important;
+  background: linear-gradient(180deg, rgba(0,5,13,0.18) 0%, rgba(0,5,13,0.45) 50%, #00050D 100%) !important;
 }
 html[data-ott-theme="prime"] .ott-mobile-hero-content {
   text-align: left !important;
@@ -503,7 +530,8 @@ html[data-ott-theme="prime"] #heroMobileListBtn {
   background: rgba(255, 255, 255, 0.16) !important;
   border: 1px solid rgba(255, 255, 255, 0.25) !important;
 }
-html[data-ott-theme="prime"] #heroMobileListBtn .ott-hero-list-label {
+html[data-ott-theme="prime"] #heroMobileListBtn .ott-hero-list-label,
+html[data-ott-theme="prime"] #heroMobileListBtn > span:not(.material-symbols-outlined) {
   display: none !important;
 }
 
@@ -558,7 +586,8 @@ html[data-ott-theme="appletv"] #heroMobileListBtn {
   backdrop-filter: blur(22px) !important;
   border: 1px solid rgba(255, 255, 255, 0.25) !important;
 }
-html[data-ott-theme="appletv"] #heroMobileListBtn .ott-hero-list-label {
+html[data-ott-theme="appletv"] #heroMobileListBtn .ott-hero-list-label,
+html[data-ott-theme="appletv"] #heroMobileListBtn > span:not(.material-symbols-outlined) {
   display: none !important;
 }
 
@@ -621,7 +650,9 @@ html[data-ott-theme="appletv"] #watchPreviewBtn {
   html[data-ott-theme="hotstar"] body:not(.nova-fs-active) #netflixTopHeader > div {
     padding-left: 84px !important;
   }
-  html[data-ott-theme="hotstar"] #netflixTopHeader nav {
+  html[data-ott-theme="hotstar"] #netflixTopHeader nav,
+  html[data-ott-theme="hotstar"] #netflixTopHeader #homeLogoLink,
+  html[data-ott-theme="hotstar"] #netflixTopHeader > div > a[href="./"] {
     display: none !important;
   }
   .ott-hs-item {
@@ -788,48 +819,54 @@ html[data-ott-theme="hotstar"] .ott-top10-frame {
 }
 
 /* ==================== 7. MOBILE BOTTOM NAVIGATION OVERHAUL PER OTT ==================== */
-/* JioHotstar & Prime Video: Edge-to-edge docked native OTT bottom bar */
-html[data-ott-theme="hotstar"] #netflixMobileBottomNav,
-html[data-ott-theme="prime"] #netflixMobileBottomNav {
+/* JioHotstar & Prime Video: Edge-to-edge docked native OTT bottom bar (always anchored, never vanishes) */
+html[data-ott-theme="hotstar"] nav[aria-label="Mobile Quick Navigation"],
+html[data-ott-theme="prime"] nav[aria-label="Mobile Quick Navigation"],
+html[data-ott-theme="hotstar"] nav[aria-label="Mobile Quick Navigation"].nova-bottom-nav-idle-hidden,
+html[data-ott-theme="prime"] nav[aria-label="Mobile Quick Navigation"].nova-bottom-nav-idle-hidden {
   left: 0 !important;
   right: 0 !important;
   bottom: 0 !important;
   transform: none !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
   width: 100% !important;
   max-width: none !important;
   border-radius: 0 !important;
-  height: calc(58px + env(safe-area-inset-bottom, 0px)) !important;
-  padding: 6px 14px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+  height: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
+  padding: 5px 14px calc(5px + env(safe-area-inset-bottom, 0px)) !important;
   border-left: 0 !important;
   border-right: 0 !important;
   border-bottom: 0 !important;
   border-top: 1px solid var(--ott-border) !important;
 }
-html[data-ott-theme="hotstar"] #netflixMobileBottomNav {
+html[data-ott-theme="hotstar"] nav[aria-label="Mobile Quick Navigation"] {
   background: rgba(15, 16, 20, 0.96) !important;
 }
-html[data-ott-theme="prime"] #netflixMobileBottomNav {
+html[data-ott-theme="prime"] nav[aria-label="Mobile Quick Navigation"] {
   background: rgba(0, 5, 13, 0.96) !important;
 }
-html[data-ott-theme="hotstar"] #netflixMobileBottomNav [data-pill-active="1"],
-html[data-ott-theme="prime"] #netflixMobileBottomNav [data-pill-active="1"] {
+html[data-ott-theme="hotstar"] nav[aria-label="Mobile Quick Navigation"] #novaLiquidGlassSlidePill,
+html[data-ott-theme="prime"] nav[aria-label="Mobile Quick Navigation"] #novaLiquidGlassSlidePill {
   background: var(--ott-accent-soft) !important;
+  border-color: var(--ott-accent-border) !important;
 }
-html[data-ott-theme="hotstar"] #netflixMobileBottomNav [data-pill-active="1"] .material-symbols-outlined,
-html[data-ott-theme="prime"] #netflixMobileBottomNav [data-pill-active="1"] .material-symbols-outlined {
+html[data-ott-theme="hotstar"] nav[aria-label="Mobile Quick Navigation"] [data-pill-active="1"] .material-symbols-outlined,
+html[data-ott-theme="prime"] nav[aria-label="Mobile Quick Navigation"] [data-pill-active="1"] .material-symbols-outlined {
   color: var(--ott-accent) !important;
 }
 
 /* Apple TV+: Ultra-frosted Liquid Glass floating capsule */
-html[data-ott-theme="appletv"] #netflixMobileBottomNav {
+html[data-ott-theme="appletv"] nav[aria-label="Mobile Quick Navigation"] {
   background: rgba(34, 34, 40, 0.72) !important;
   backdrop-filter: blur(34px) saturate(200%) !important;
   -webkit-backdrop-filter: blur(34px) saturate(200%) !important;
   border: 1px solid rgba(255, 255, 255, 0.22) !important;
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72) !important;
 }
-html[data-ott-theme="appletv"] #netflixMobileBottomNav [data-pill-active="1"] {
-  background: rgba(255, 255, 255, 0.22) !important;
+html[data-ott-theme="appletv"] nav[aria-label="Mobile Quick Navigation"] #novaLiquidGlassSlidePill {
+  background: rgba(255, 255, 255, 0.24) !important;
+  border-color: rgba(255, 255, 255, 0.34) !important;
 }
 
 /* ==================== 8. WATCH PAGE TABS & EPISODES PER OTT ==================== */
@@ -1038,15 +1075,21 @@ html[data-ott-theme="prime"] #topXrayBtn {
 #ottThemeSwitcherWrap {
   position: fixed;
   z-index: 88;
-  right: 12px;
-  bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+  right: 10px;
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
 }
+html[data-ott-theme="hotstar"] #ottThemeSwitcherWrap,
+html[data-ott-theme="prime"] #ottThemeSwitcherWrap {
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+}
 @media (min-width: 1024px) {
-  #ottThemeSwitcherWrap {
+  #ottThemeSwitcherWrap,
+  html[data-ott-theme="hotstar"] #ottThemeSwitcherWrap,
+  html[data-ott-theme="prime"] #ottThemeSwitcherWrap {
     right: 20px;
     bottom: 20px;
   }
@@ -1057,19 +1100,26 @@ body.nova-fs-active #ottThemeSwitcherWrap {
 #ottSwitcherTrigger {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 13px;
+  gap: 6px;
+  padding: 5px 10px;
   border-radius: 9999px;
-  background: rgba(12, 13, 18, 0.90);
+  background: rgba(12, 13, 18, 0.86);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border: 1.5px solid var(--ott-accent-border);
   color: #ffffff;
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 800;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.72);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.68);
   cursor: pointer;
   transition: transform 0.18s ease, border-color 0.18s ease;
+}
+@media (min-width: 640px) {
+  #ottSwitcherTrigger {
+    gap: 7px;
+    padding: 7px 13px;
+    font-size: 11.5px;
+  }
 }
 #ottSwitcherTrigger:hover {
   transform: translateY(-1px);

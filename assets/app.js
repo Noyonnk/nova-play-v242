@@ -766,7 +766,7 @@ function renderNetflixRows() {
         <span class="text-[10.5px] sm:text-xs font-extrabold uppercase tracking-wider text-white">TV Shows</span>
       </button>
       <a href="livetv" class="ott-studio-tile no-underline">
-        <span class="material-symbols-outlined text-xl sm:text-2xl text-[#F87171]">live_tv</span>
+        <span class="material-symbols-outlined text-xl sm:text-2xl text-[#38BDF8]">live_tv</span>
         <span class="text-[10.5px] sm:text-xs font-extrabold uppercase tracking-wider text-white">Live TV</span>
       </a>
     </div>
@@ -1587,11 +1587,14 @@ function renderFeatured() {
     }
   }
 
+  const activeOttThemeId = window.NovaOTT?.getTheme?.() || 'netflix';
+  const ottPlayCta = window.NovaOTT?.themes?.[activeOttThemeId]?.playCta || 'Play';
+
   if (heroBadges) {
     heroBadges.innerHTML = `
       <span class="inline-flex items-center gap-1 bg-[#E50914] text-white text-[10px] font-black px-2 py-0.5 rounded-[2px] uppercase tracking-wider shadow">${customTag || 'TOP 10'}</span>
       <span class="text-sm font-extrabold text-white">#${slideIndex + 1} in ${isSeries ? 'TV Shows' : 'Movies'} Today</span>
-      <span class="text-[#46d369] text-sm font-extrabold ml-1">${matchText}</span>
+      <span class="ott-match-badge text-[#46d369] text-sm font-extrabold ml-1">${matchText}</span>
       <span class="text-white/90 text-xs font-bold">${yr}</span>
       <span class="border border-white/40 text-white text-[10px] uppercase px-1.5 py-0.5 rounded-[2px] font-bold">${qTag}</span>
     `;
@@ -1622,7 +1625,7 @@ function renderFeatured() {
   if (heroPlayBtn) {
     if (streamReady) {
       heroPlayBtn.href = `${detailsHref}#preview-player`;
-      heroPlayBtn.innerHTML = `<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span><span>Play</span>`;
+      heroPlayBtn.innerHTML = `<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span><span class="ott-hero-play-label">${ottPlayCta}</span>`;
     } else {
       heroPlayBtn.href = detailsHref;
       heroPlayBtn.innerHTML = `<span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;">download</span><span>Download</span>`;
@@ -1645,18 +1648,18 @@ function renderFeatured() {
     const rawGenres = parseVideoGenres(v.category);
     const firstGenre = (rawGenres[0] || '').replace(/\s*\([^)]*\)/g, '').trim();
     const pills = [
-      `<span class="text-[#46d369] font-extrabold whitespace-nowrap">${matchText}</span>`,
+      `<span class="ott-match-badge text-[#46d369] font-extrabold whitespace-nowrap">${matchText}</span>`,
       `<span class="whitespace-nowrap">${yr}</span>`,
       `<span class="border border-white/30 px-1 py-0.5 rounded-[2px] text-[10px] font-bold leading-none whitespace-nowrap">${qTag}</span>`,
       ...(firstGenre ? [`<span class="whitespace-nowrap">${firstGenre.replace(/[<>&]/g, '')}</span>`] : [])
     ];
-    heroMobileTags.innerHTML = pills.join('<span class="text-[#E50914]">•</span>');
+    heroMobileTags.innerHTML = pills.join('<span class="ott-hero-dot text-[#E50914]">•</span>');
   }
   if (heroMobilePlayBtn) {
     heroMobilePlayBtn.href = streamReady ? `${detailsHref}#preview-player` : detailsHref;
     heroMobilePlayBtn.innerHTML = `
       <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">${streamReady ? 'play_arrow' : 'download'}</span>
-      <span>${streamReady ? 'Play' : 'Download'}</span>
+      <span class="${streamReady ? 'ott-hero-play-label' : ''}">${streamReady ? ottPlayCta : 'Download'}</span>
     `;
   }
 
@@ -1669,7 +1672,7 @@ function renderFeatured() {
     if (heroMobileListBtn) {
       heroMobileListBtn.innerHTML = `
         <span class="material-symbols-outlined text-[19px]">${fav ? 'check' : 'add'}</span>
-        <span>${fav ? 'In My List' : 'My List'}</span>
+        <span class="ott-hero-list-label">${fav ? 'In My List' : 'My List'}</span>
       `;
     }
   };

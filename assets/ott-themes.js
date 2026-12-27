@@ -120,6 +120,14 @@
       const poster = img.getAttribute('data-poster-src') || '';
       const backdrop = img.getAttribute('data-backdrop-src') || '';
       const desired = useLandscape ? (backdrop || poster) : (poster || backdrop);
+      if (poster && !img.dataset.ottFallbackBound) {
+        img.dataset.ottFallbackBound = '1';
+        img.addEventListener('error', () => {
+          if (poster && img.getAttribute('src') !== poster) {
+            img.setAttribute('src', poster);
+          }
+        });
+      }
       if (desired && img.getAttribute('src') !== desired) {
         img.setAttribute('src', desired);
       }
@@ -139,6 +147,10 @@
     syncBrandAndHeroCopy(t);
     syncCardArtworkForTheme(t);
     syncSwitcherUI(t);
+    if (typeof window.__novaSyncBottomPill === 'function') {
+      requestAnimationFrame(() => window.__novaSyncBottomPill());
+      setTimeout(() => window.__novaSyncBottomPill(), 120);
+    }
     window.dispatchEvent(new CustomEvent('nova:ott-theme-change', { detail: { theme: t, meta } }));
     return t;
   }
@@ -402,6 +414,10 @@
         rafId = 0;
         const t = document.documentElement.dataset.ottTheme || 'netflix';
         syncCardArtworkForTheme(t);
+        const cta = THEME_META[t]?.playCta || 'Play';
+        document.querySelectorAll('.ott-hero-play-label').forEach(el => {
+          if (el.textContent !== cta) el.textContent = cta;
+        });
       });
     });
     mo.observe(document.body, { childList: true, subtree: true });
