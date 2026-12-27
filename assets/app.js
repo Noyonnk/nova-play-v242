@@ -557,22 +557,33 @@ function createShelfPosterCard(v) {
   const isTempDown = Boolean(v.is_temporarily_down);
 
   const item = document.createElement('div');
-  item.className = 'group nf-card relative w-28 sm:w-36 md:w-40 lg:w-44 shrink-0 snap-start flex flex-col select-none';
+  item.className = 'group nf-card ott-shelf-card relative w-28 sm:w-36 md:w-40 lg:w-44 shrink-0 snap-start flex flex-col select-none transition-transform duration-200';
 
   const posterWrap = document.createElement('div');
-  posterWrap.className = 'relative aspect-[2/3] w-full rounded-md overflow-hidden bg-[#181818] border border-white/10 shadow-md';
+  posterWrap.className = 'ott-card-frame relative aspect-[2/3] w-full rounded-md overflow-hidden bg-[#181818] border border-white/10 shadow-md';
 
   const link = document.createElement('a');
   link.href = detailsHref;
   link.className = 'block w-full h-full relative';
 
-  if (v.thumbnail_url) {
+  const posterSrc = v.thumbnail_url || '';
+  const backdropSrc = v.backdrop_url || posterSrc;
+  const activeOtt = window.NovaOTT?.getTheme?.() || 'netflix';
+  const useLandscapeNow = activeOtt === 'prime' || activeOtt === 'appletv';
+  const initialImgSrc = useLandscapeNow ? (backdropSrc || posterSrc) : (posterSrc || backdropSrc);
+
+  if (initialImgSrc) {
     const img = document.createElement('img');
-    img.src = v.thumbnail_url;
+    img.src = initialImgSrc;
+    if (posterSrc) img.setAttribute('data-poster-src', posterSrc);
+    if (backdropSrc) img.setAttribute('data-backdrop-src', backdropSrc);
     img.alt = v.title || '';
     img.loading = 'lazy';
     img.className = `w-full h-full object-cover group-hover:scale-105 transition-transform duration-500${isTempDown ? ' opacity-65' : ''}`;
-    img.onerror = () => img.remove();
+    img.onerror = () => {
+      if (posterSrc && img.src !== posterSrc) { img.src = posterSrc; return; }
+      img.remove();
+    };
     link.append(img);
   } else {
     const ph = document.createElement('div');
@@ -608,9 +619,9 @@ function createShelfPosterCard(v) {
   link.append(hoverOverlay);
   posterWrap.append(link);
 
-  // Top Bar: Netflix "N" + Badge + My List Button
+  // Top Bar: Brand "N" + Badge + My List Button
   const topBar = document.createElement('div');
-  topBar.className = 'absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1 z-10 pointer-events-none';
+  topBar.className = 'ott-card-top-badges absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1 z-10 pointer-events-none';
   topBar.innerHTML = `
     <div class="flex items-center gap-1 min-w-0">
       <span class="w-4 h-4 rounded-[2px] bg-[#E50914] text-white font-netflix-display text-[11px] flex items-center justify-center shadow leading-none shrink-0">N</span>
@@ -639,7 +650,7 @@ function createShelfPosterCard(v) {
 
   // Bottom Match + Quality Bar
   const bottomBar = document.createElement('div');
-  bottomBar.className = 'absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1 z-10 pointer-events-none';
+  bottomBar.className = 'ott-card-bottom-badges absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1 z-10 pointer-events-none';
   bottomBar.innerHTML = isTempDown
     ? `
       <span class="bg-amber-500/90 text-black text-[7.5px] font-black px-1.5 py-0.5 rounded-[2px] uppercase whitespace-nowrap">TEMP DOWN</span>
@@ -657,6 +668,7 @@ function createShelfPosterCard(v) {
   caption.innerHTML = `
     <h3 class="text-[11px] sm:text-xs font-bold text-white/95 group-hover:text-[#E50914] transition-colors truncate">${(v.title || 'Untitled').replace(/[<>&]/g, '')}</h3>
     <p class="text-[10px] text-[#808080] truncate">${year} • ${formatVideoGenres(v.category, 'Cinema').replace(/[<>&]/g, '')}</p>
+    <span class="ott-prime-included"><span class="material-symbols-outlined text-[12px]">check_circle</span>Included with NOVA</span>
   `;
 
   item.append(posterWrap, caption);
@@ -721,6 +733,71 @@ function renderNetflixRows() {
   const unlocked = is18Unlocked();
   const pool = videos.filter(v => (!isVideo18Plus(v) || unlocked) && !v.is_coming_soon && v.is_verified_playable !== false);
   if (!pool.length) return;
+
+  // 0. JIOHOTSTAR STUDIO / CATEGORY TILES ROW (Visible automatically in JioHotstar OTT Mode)
+  const studioRow = document.createElement('section');
+  studioRow.id = 'ottHotstarStudioRow';
+  studioRow.className = 'px-4 sm:px-6 md:px-12';
+  studioRow.innerHTML = `
+    <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 sm:gap-3">
+      <button type="button" data-studio-tile="bollywood" class="ott-studio-tile">
+        <span class="material-symbols-outlined text-xl sm:text-2xl text-[#38BDF8]">theaters</span>
+        <span class="text-[10.5px] sm:text-xs font-extrabold uppercase tracking-wider text-white">Bollywood</span>
+      </button>
+      <button type="button" data-studio-tile="hollywood" class="ott-studio-tile">
+        <span class="material-symbols-outlined text-xl sm:text-2xl text-[#60A5FA]">star</span>
+        <span class="text-[10.5px] sm:text-xs font-extrabold uppercase tracking-wider text-white">Hollywood</span>
+      </button>
+      <button type="button" data-studio-tile="south" class="ott-studio-tile">
+        <span class="material-symbols-outlined text-xl sm:text-2xl text-[#FBBF24]">local_fire_department</span>
+        <span class="text-[10.5px] sm:text-xs font-extrabold uppercase tracking-wider text-white">South</span>
+      </button>
+      <button type="button" data-studio-tile="anime" class="ott-studio-tile">
+        <span class="material-symbols-outlined text-xl sm:text-2xl text-[#34D399]">animation</span>
+        <span class="text-[10.5px] sm:text-xs font-extrabold uppercase tracking-wider text-white">Anime</span>
+      </button>
+      <button type="button" data-studio-tile="series" class="ott-studio-tile">
+        <span class="material-symbols-outlined text-xl sm:text-2xl text-[#A78BFA]">tv</span>
+        <span class="text-[10.5px] sm:text-xs font-extrabold uppercase tracking-wider text-white">TV Shows</span>
+      </button>
+      <a href="livetv" class="ott-studio-tile no-underline">
+        <span class="material-symbols-outlined text-xl sm:text-2xl text-[#F87171]">live_tv</span>
+        <span class="text-[10.5px] sm:text-xs font-extrabold uppercase tracking-wider text-white">Live TV</span>
+      </a>
+    </div>
+  `;
+  studioRow.querySelectorAll('[data-studio-tile]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const k = btn.getAttribute('data-studio-tile');
+      if (k === 'bollywood') {
+        mainSectionType = 'movie';
+        selectedMovieSubCat = 'Bollywood Hindi';
+        updateMainSectionTabsUI();
+        renderMovieSubPills();
+        render();
+      } else if (k === 'hollywood') {
+        mainSectionType = 'movie';
+        selectedMovieSubCat = 'English (Hollywood)';
+        updateMainSectionTabsUI();
+        renderMovieSubPills();
+        render();
+      } else if (k === 'south') {
+        mainSectionType = 'movie';
+        selectedMovieSubCat = 'Tamil';
+        updateMainSectionTabsUI();
+        renderMovieSubPills();
+        render();
+      } else if (k === 'anime') {
+        if (filter) filter.value = 'Anime';
+        renderCategoryPills();
+        switchMainSection('all', false);
+      } else if (k === 'series') {
+        switchMainSection('series', false);
+      }
+      if ($('library')) $('library').scrollIntoView({ behavior: 'smooth' });
+    });
+  });
+  container.append(studioRow);
 
   // 1. TOP 10 ON NOVA PLAY TODAY (prioritize currently live playable titles)
   const activePool = pool.filter(v => !v.is_temporarily_down);

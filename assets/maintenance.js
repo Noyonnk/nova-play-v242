@@ -852,7 +852,7 @@ function ensurePwaHeadAndServiceWorker() {
     document.head.appendChild(appleIcon);
   }
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v246').catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v247').catch(() => {});
   }
 }
 
