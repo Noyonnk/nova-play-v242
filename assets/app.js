@@ -1,4 +1,4 @@
-import { supabase, fetchAllRows } from './supabase.js?v=v242';
+import { supabase, fetchAllRows } from './supabase.js?v=v243';
 window.__novaAppLoaded = true;
 
 function novaSlugify(text) {
@@ -2284,7 +2284,7 @@ if ($('homeLogoLink')) {
     e.preventDefault();
     resetAllFilters();
     if (location.search || location.hash) {
-      history.replaceState(null, '', location.pathname);
+      window.history.replaceState(null, '', location.pathname);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
@@ -2513,8 +2513,8 @@ function lookupVideoFromWatchTarget(target) {
 
 function isPreviewEligibleCardLink(link) {
   if (!link) return false;
-  if (link.closest('header, nav, footer, #heroSection, #novaHoverPreviewCard')) return false;
-  return Boolean(link.closest('.nf-card, #grid, #netflixRowsContainer, #historyRow, #comingSoonGrid'));
+  if (link.closest('header, nav, footer, #homeHero, #heroSection, #novaHoverPreviewCard')) return false;
+  return Boolean(link.closest('.nf-card, #videoGrid, #grid, #netflixRowsContainer, #historyGrid, #historyRow, #comingGrid, #comingSoonGrid'));
 }
 
 function escPreviewHtml(str) {

@@ -1,5 +1,5 @@
 // NOVA PLAY — Global maintenance protection for every public page.
-import { supabase } from './supabase.js';
+import { supabase } from './supabase.js?v=v243';
 
 const ADMIN_EMAILS = ['noyon.me2022@gmail.com', 'eth.noyon@gmail.com'];
 const SETTINGS_KEY = 'nova_global_maintenance_checked';
@@ -852,7 +852,7 @@ function ensurePwaHeadAndServiceWorker() {
     document.head.appendChild(appleIcon);
   }
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v174').catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v243').catch(() => {});
   }
 }
 

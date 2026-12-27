@@ -678,7 +678,13 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
     if (!lastHealthCheckTs) return false;
     const provs = Array.isArray(item?.verified_providers) ? item.verified_providers.filter(Boolean) : [];
     if (!provs.length) return false;
-    return provs.every(p => providerHealth[p] === false);
+    if (!provs.every(p => providerHealth[p] === false)) return false;
+    const genreIds = Array.isArray(item?.genre_ids) ? item.genre_ids.map(Number) : [];
+    const isAnime = String(item?.original_language || '').toLowerCase() === 'ja' && genreIds.includes(16);
+    const hasHealthyUniversalHub = isAnime
+      ? Boolean(providerHealth.anikage || providerHealth.animesalt || providerHealth.anime || providerHealth.castle)
+      : Boolean(providerHealth.castle || providerHealth.vegaplay || providerHealth.vidrock);
+    return !hasHealthyUniversalHub;
   };
 
   const getStats = () => {

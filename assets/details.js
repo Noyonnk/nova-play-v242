@@ -17,8 +17,8 @@ import {
   encodeVirtualId,
   decodeVirtualId,
   lookupVirtualIdBySlug
-} from './tmdb.js?v=v242';
-import { supabase } from './supabase.js?v=v242';
+} from './tmdb.js?v=v243';
+import { supabase } from './supabase.js?v=v243';
 
 const $ = id => document.getElementById(id);
 const root = $('detailContent');
@@ -4732,11 +4732,11 @@ async function load() {
   }
   if ($('shareTitleBtn')) {
     $('shareTitleBtn').onclick = async () => {
-      const slugPart = novaSlugify(title || video?.id || 'title');
+      const slugPart = novaSlugify(title || vRow?.id || tmdbId || 'title');
       const shareUrl = `${window.location.origin}/watch/${encodeURIComponent(slugPart)}`;
       const ratingPart = details.vote_average ? ` • ★ ${Number(details.vote_average).toFixed(1)}` : '';
-      const shareTitle = `${title}${year ? ` (${year})` : ''}${ratingPart} | NOVA PLAY`;
-      const shareText = `Watch ${title}${year ? ` (${year})` : ''} free in 4K HDR on NOVA PLAY:`;
+      const shareTitle = `${title}${releaseYear ? ` (${releaseYear})` : ''}${ratingPart} | NOVA PLAY`;
+      const shareText = `Watch ${title}${releaseYear ? ` (${releaseYear})` : ''} free in 4K HDR on NOVA PLAY:`;
       try {
         if (navigator.share) {
           await navigator.share({ title: shareTitle, text: shareText, url: shareUrl });

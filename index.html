@@ -51,7 +51,7 @@
     .nova-preview-kenburns {
       animation: novaKenBurns 9s ease-out forwards;
     }
-    .nf-card a, #grid a {
+    .nf-card a, #videoGrid a, #historyGrid a, #comingGrid a {
       -webkit-touch-callout: none;
       -webkit-user-select: none;
       user-select: none;
@@ -799,21 +799,21 @@
     try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   }
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v242').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v243').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-43')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-44')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/app.js?v=v242"></script>
-<script type="module" src="assets/maintenance.js?v=v191"></script>
+<script type="module" src="assets/app.js?v=v243"></script>
+<script type="module" src="assets/maintenance.js?v=v243"></script>
 <script>
   // Self-healing watchdog: if a transient mobile/network drop aborts app.js module load, retry once cleanly
   setTimeout(function() {
     if (!window.__novaAppLoaded) {
       var s = document.createElement('script');
       s.type = 'module';
-      s.src = 'assets/app.js?v=v242&retry=' + Date.now();
+      s.src = 'assets/app.js?v=v243&retry=' + Date.now();
       document.body.appendChild(s);
     }
   }, 4500);
