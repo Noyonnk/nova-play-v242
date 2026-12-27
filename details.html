@@ -642,14 +642,14 @@
 
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v243').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v244').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-44')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-45')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/details.js?v=v243"></script>
-<script type="module" src="assets/maintenance.js?v=v243"></script>
+<script type="module" src="assets/details.js?v=v244"></script>
+<script type="module" src="assets/maintenance.js?v=v244"></script>
 </body>
 </html>
 

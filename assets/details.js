@@ -395,31 +395,16 @@ async function load() {
       </div>
 
       <div class="relative z-10 max-w-6xl mx-auto px-0 sm:px-4 md:px-8 pt-0 sm:pt-3 pb-0 sm:pb-4">
-        <!-- Clean Top Bar Above Player (Back + Player Status + Reload/Fullscreen) -->
+        <!-- Clean Top Bar Above Player (Back + Player Status) -->
         <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-0 py-2">
           <a href="./" class="inline-flex items-center gap-1.5 text-xs font-bold text-[#e5e5e5] hover:text-white transition-colors no-underline">
             <span class="material-symbols-outlined text-base text-[#E50914]">arrow_back</span>
             <span>Back to NOVA PLAY Home</span>
           </a>
 
-          <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <button id="adShieldToggleBtn" type="button" class="px-2.5 py-1 rounded bg-[#181818] hover:bg-[#262626] border border-white/20 text-white text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer" title="NOVA Ad-Free Player Settings">
-              <span class="material-symbols-outlined text-sm text-[#46d369]">verified_user</span>
-              <span id="adShieldText">NOVA PLAY</span>
-            </button>
-
-            <button id="reloadStreamBtn" type="button" class="w-7 h-7 rounded bg-[#181818] hover:bg-[#262626] border border-white/20 text-white flex items-center justify-center transition-all cursor-pointer" title="Reload Stream">
-              <span class="material-symbols-outlined text-sm">refresh</span>
-            </button>
-
-            <button id="stageFullscreenBtn" type="button" class="w-7 h-7 rounded bg-[#181818] hover:bg-[#262626] border border-white/20 text-white flex items-center justify-center transition-all cursor-pointer" title="Fullscreen">
-              <span class="material-symbols-outlined text-sm">fullscreen</span>
-            </button>
-
-            <div class="hidden sm:flex items-center gap-1.5 text-[10px] font-bold text-white bg-[#E50914]/20 border border-[#E50914]/50 px-2.5 py-1 rounded-sm">
-              <span class="inline-block w-2 h-2 rounded-full bg-[#E50914] animate-pulse shrink-0"></span>
-              <span id="playerStatusBadge">4K ULTRA HD</span>
-            </div>
+          <div class="hidden sm:flex items-center gap-1.5 text-[10px] font-bold text-white bg-[#E50914]/20 border border-[#E50914]/50 px-2.5 py-1 rounded-sm">
+            <span class="inline-block w-2 h-2 rounded-full bg-[#E50914] animate-pulse shrink-0"></span>
+            <span id="playerStatusBadge">4K ULTRA HD</span>
           </div>
         </div>
 
@@ -2053,6 +2038,21 @@ async function load() {
     }
   };
 
+  const hideControlsImmediately = () => {
+    if (isPlayerLocked) return;
+    if (!customControlBar || customControlBar.hidden) return;
+    if (videoEl && videoEl.paused) return;
+    clearTimeout(controlsHideTimer);
+    customControlBar.classList.add('nova-controls-auto-hidden');
+    syncCaptionBottomOffset(false);
+    if (topBrandEl) topBrandEl.style.opacity = '0';
+    if (topActionsEl) {
+      topActionsEl.style.opacity = '0';
+      topActionsEl.style.pointerEvents = 'none';
+    }
+    if (playerFrameWrap) playerFrameWrap.classList.add('nova-cursor-hidden');
+  };
+
   // 1. SCREEN LOCK (Prevent Accidental Touches in Fullscreen / Mobile)
   const revealUnlockPillTemporarily = () => {
     if (!unlockPillBtn) return;
@@ -2454,9 +2454,21 @@ async function load() {
   }
 
   if (playerFrameWrap) {
-    ['mousemove', 'pointerdown', 'touchstart'].forEach(ev => {
-      playerFrameWrap.addEventListener(ev, showControlsTemporarily, { passive: true });
-    });
+    let lastTouchEventTs = 0;
+    playerFrameWrap.addEventListener('touchstart', (e) => {
+      lastTouchEventTs = Date.now();
+      if (e.target === videoEl) return;
+      showControlsTemporarily();
+    }, { passive: true });
+    playerFrameWrap.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') lastTouchEventTs = Date.now();
+      if (e.target === videoEl) return;
+      showControlsTemporarily();
+    }, { passive: true });
+    playerFrameWrap.addEventListener('mousemove', () => {
+      if (Date.now() - lastTouchEventTs < 800) return;
+      showControlsTemporarily();
+    }, { passive: true });
     playerFrameWrap.addEventListener('mouseleave', () => {
       if (videoEl && !videoEl.paused && customControlBar && !customControlBar.hidden && (!barSettingsMenu || barSettingsMenu.hidden) && (!epDrawerEl || epDrawerEl.hidden)) {
         customControlBar.classList.add('nova-controls-auto-hidden');
@@ -2808,6 +2820,13 @@ async function load() {
       }
       if (epDrawerEl && !epDrawerEl.hidden) {
         epDrawerEl.hidden = true;
+        showControlsTemporarily();
+        return;
+      }
+      if ((barSettingsMenu && !barSettingsMenu.hidden) || (barVolPopup && !barVolPopup.hidden)) {
+        if (barSettingsMenu) barSettingsMenu.hidden = true;
+        if (barVolPopup) barVolPopup.hidden = true;
+        showControlsTemporarily();
         return;
       }
       const now = Date.now();
@@ -2826,7 +2845,12 @@ async function load() {
       }
       lastTapTs = now;
       singleTapTimer = setTimeout(() => {
-        togglePlayPause();
+        const isHidden = !customControlBar || customControlBar.classList.contains('nova-controls-auto-hidden');
+        if (isHidden) {
+          showControlsTemporarily();
+        } else {
+          hideControlsImmediately();
+        }
       }, 210);
     });
 
