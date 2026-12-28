@@ -4,8 +4,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { createTursoClient } from './turso_db.mjs';
 import { resolveHindiMultiAudioStream, probeHindiHubHealth } from './hindi_hub.mjs';
 import {
   resolveVidRockStream,
@@ -465,7 +464,7 @@ const GENRE_ID_TV = {
   war: '10768', western: '37', biography: '99', psychological: '9648', sports: '18'
 };
 
-function sanitizeForFirestore(obj) {
+function sanitizeForDb(obj) {
   const out = {};
   for (const [k, v] of Object.entries(obj || {})) {
     if (v !== undefined) out[k] = v;
@@ -473,52 +472,7 @@ function sanitizeForFirestore(obj) {
   return out;
 }
 
-function hasGcpCredentialsOrRuntime() {
-  if (process.env.NOVA_FORCE_FIRESTORE === '1') return true;
-  if (
-    process.env.GOOGLE_APPLICATION_CREDENTIALS ||
-    process.env.FIRESTORE_EMULATOR_HOST ||
-    process.env.K_SERVICE ||
-    process.env.CLOUD_RUN_JOB ||
-    process.env.GAE_ENV ||
-    process.env.FUNCTION_TARGET ||
-    process.env.GOOGLE_CLOUD_PROJECT
-  ) {
-    return true;
-  }
-  const homeDir = process.env.HOME || '';
-  if (homeDir && fs.existsSync(path.join(homeDir, '.config', 'gcloud', 'application_default_credentials.json'))) {
-    return true;
-  }
-  const appData = process.env.APPDATA || '';
-  if (appData && fs.existsSync(path.join(appData, 'gcloud', 'application_default_credentials.json'))) {
-    return true;
-  }
-  return false;
-}
-
-function initNamedFirestore(firebaseConfigPath) {
-  try {
-    if (!hasGcpCredentialsOrRuntime()) {
-      console.log('[NOVA Firestore] No GCP credentials/runtime detected — running in local catalog mode.');
-      return { db: null, dbName: '' };
-    }
-    if (!firebaseConfigPath || !fs.existsSync(firebaseConfigPath)) return { db: null, dbName: '' };
-    const cfg = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf8'));
-    const projectId = String(cfg?.projectId || '').trim();
-    const databaseId = String(cfg?.firestoreDatabaseId || '').trim();
-    if (!projectId || !databaseId) return { db: null, dbName: '' };
-    const app = getApps().length ? getApps()[0] : initializeApp({ projectId });
-    const db = getFirestore(app, databaseId);
-    try { db.settings({ ignoreUndefinedProperties: true }); } catch {}
-    return { db, dbName: databaseId };
-  } catch (err) {
-    console.warn('[NOVA Firestore] Init skipped:', err?.message || err);
-    return { db: null, dbName: '' };
-  }
-}
-
-export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfigPath }) {
+export function createLiveCatalogManager({ seedPath, runtimePath, tursoClient = null }) {
   const verifiedMap = new Map();   // "movie:123" -> entry
   const rejectedMap = new Map();   // "movie:123" -> ts
   const scanCursors = new Map();   // filterKey -> nextPage
@@ -546,10 +500,13 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
   let lastUploadedAt = '';
 
   const SHARD_SIZE = 250;
-  const { db, dbName } = initNamedFirestore(firebaseConfigPath);
+  const turso = tursoClient || createTursoClient();
+  const dbName = turso.configured ? (turso.hostName || 'turso-libsql') : '';
   let dbConnected = false;
   let dbInitPromise = null;
   let lastCronRunAt = '';
+  let lastTursoDeltaCheckTs = 0;
+  let maxSyncedCatalogIso = '';
 
   const keyOf = (mType, id) => `${mType}:${Number(id)}`;
 
@@ -675,8 +632,9 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
   };
 
   const isItemTemporarilyDown = (item) => {
-    if (!lastHealthCheckTs) return false;
     const provs = Array.isArray(item?.verified_providers) ? item.verified_providers.filter(Boolean) : [];
+    if (provs.includes('turso')) return false;
+    if (!lastHealthCheckTs) return false;
     if (!provs.length) return false;
     if (!provs.every(p => providerHealth[p] === false)) return false;
     const genreIds = Array.isArray(item?.genre_ids) ? item.genre_ids.map(Number) : [];
@@ -715,33 +673,10 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
       lastCronRunAt,
       shardCount: Math.max(1, Math.ceil(verifiedMap.size / SHARD_SIZE)),
       dbConnected,
+      dbEngine: turso.configured ? 'turso' : 'local',
       dbName: dbConnected ? dbName : '',
-      writeQuotaCooldown: Date.now() < firestoreWriteBlockedUntil
+      writeQuotaCooldown: false
     };
-  };
-
-  let firestoreWriteBlockedUntil = 0;
-
-  const runFirestoreWrite = async (label, fn, timeoutMs = 6000) => {
-    if (!db) return false;
-    if (Date.now() < firestoreWriteBlockedUntil) return false;
-    try {
-      await Promise.race([
-        fn(),
-        new Promise((_, rej) => setTimeout(() => rej(new Error(`Firestore ${label} timeout after ${timeoutMs}ms`)), timeoutMs))
-      ]);
-      dbConnected = true;
-      return true;
-    } catch (err) {
-      const msg = String(err?.message || err || '');
-      if (/RESOURCE_EXHAUSTED|Quota|timeout/i.test(msg)) {
-        firestoreWriteBlockedUntil = Date.now() + 15 * 60 * 1000;
-        console.warn(`[NOVA Firestore] ${label} paused 15m (quota/timeout): ${msg.slice(0, 160)}`);
-      } else {
-        console.warn(`[NOVA Firestore] ${label} error:`, msg.slice(0, 180));
-      }
-      return false;
-    }
   };
 
   const saveRuntime = () => {
@@ -758,7 +693,7 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
   const buildMetaPayload = () => {
     const cursorsObj = {};
     for (const [k, v] of scanCursors.entries()) cursorsObj[k] = Number(v);
-    return sanitizeForFirestore({
+    return sanitizeForDb({
       totalVerified: verifiedMap.size,
       totalChecked,
       totalRejected,
@@ -772,165 +707,168 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
     });
   };
 
-  // Ultra-low-quota persistence: writes ONLY newly verified items (~2-6 KiB) to catalog_deltas
-  // instead of rewriting a full 150 KiB shard on every cron run (~30x-50x fewer daily write units!).
   const persistDeltaToFirestore = async (newItems = [], saveMeta = true) => {
-    if (!db || Date.now() < firestoreWriteBlockedUntil) return false;
-    const cleanNew = (Array.isArray(newItems) ? newItems : []).map(sanitizeForFirestore);
+    if (!turso.configured) return false;
+    const cleanNew = (Array.isArray(newItems) ? newItems : []).map(sanitizeForDb);
     if (!cleanNew.length && !saveMeta) return true;
-    return runFirestoreWrite('delta-write', async () => {
-      const batch = db.batch();
+    try {
       if (cleanNew.length > 0) {
-        const docId = `d_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
-        batch.set(db.collection('catalog_deltas').doc(docId), {
-          createdAt: new Date().toISOString(),
-          count: cleanNew.length,
-          items: cleanNew
-        });
+        await turso.upsertCatalogItems(cleanNew);
       }
       if (saveMeta) {
-        batch.set(db.collection('catalog_meta').doc('stats'), buildMetaPayload(), { merge: true });
+        await turso.saveMeta('stats', buildMetaPayload());
       }
-      await batch.commit();
-    }, 6500);
+      dbConnected = true;
+      return true;
+    } catch (err) {
+      console.warn('[NOVA Turso] Delta write error:', err?.message || err);
+      return false;
+    }
   };
 
-  const persistShardsToFirestore = async ({ startShardIdx = 0, shardIndices = null, writeAllShards = false, writeShards = true, saveMeta = true } = {}) => {
-    if (!db || Date.now() < firestoreWriteBlockedUntil) return false;
-    return runFirestoreWrite('shard-write', async () => {
+  const persistShardsToFirestore = async ({ writeShards = true, saveMeta = true } = {}) => {
+    if (!turso.configured) return false;
+    try {
       if (writeShards) {
-        const allItems = Array.from(verifiedMap.values()).map(sanitizeForFirestore);
-        const totalShards = Math.max(1, Math.ceil(allItems.length / SHARD_SIZE));
-        let targetIndices = [];
-        if (shardIndices && (Array.isArray(shardIndices) || shardIndices instanceof Set)) {
-          targetIndices = [...new Set(Array.from(shardIndices).map(Number))]
-            .filter(idx => Number.isInteger(idx) && idx >= 0 && idx < totalShards)
-            .sort((a, b) => a - b);
-        } else {
-          const fromIdx = writeAllShards ? 0 : Math.max(0, Math.min(startShardIdx, totalShards - 1));
-          for (let idx = fromIdx; idx < totalShards; idx++) targetIndices.push(idx);
-        }
-        const col = db.collection('catalog_shards');
-        for (let c = 0; c < targetIndices.length; c += 4) {
-          const batch = db.batch();
-          const chunk = targetIndices.slice(c, c + 4);
-          for (const idx of chunk) {
-            const slice = allItems.slice(idx * SHARD_SIZE, (idx + 1) * SHARD_SIZE);
-            batch.set(col.doc(`shard_${idx}`), {
-              index: idx,
-              count: slice.length,
-              items: slice,
-              updatedAt: new Date().toISOString()
-            });
-          }
-          await batch.commit();
-        }
+        const allItems = Array.from(verifiedMap.values()).map(sanitizeForDb);
+        await turso.upsertCatalogItems(allItems);
       }
       if (saveMeta) {
-        await db.collection('catalog_meta').doc('stats').set(buildMetaPayload(), { merge: true });
+        await turso.saveMeta('stats', buildMetaPayload());
       }
-    }, 8000);
+      dbConnected = true;
+      return true;
+    } catch (err) {
+      console.warn('[NOVA Turso] Bulk catalog write error:', err?.message || err);
+      return false;
+    }
+  };
+
+  const syncRecentTursoUpdates = async ({ force = false } = {}) => {
+    if (!turso.configured || !dbConnected) return 0;
+    const now = Date.now();
+    if (!force && now - lastTursoDeltaCheckTs < 8000) return 0;
+    lastTursoDeltaCheckTs = now;
+    try {
+      const res = maxSyncedCatalogIso
+        ? await turso.query(
+            `SELECT item_key, payload_json, updated_at FROM nova_catalog_items WHERE updated_at > ? ORDER BY updated_at ASC`,
+            [maxSyncedCatalogIso],
+            4500
+          )
+        : await turso.query(
+            `SELECT item_key, payload_json, updated_at FROM nova_catalog_items ORDER BY updated_at ASC`,
+            [],
+            6500
+          );
+      let applied = 0;
+      for (const row of res.rows) {
+        if (!row?.payload_json) continue;
+        try {
+          const item = JSON.parse(row.payload_json);
+          if (!item?.id || !item?.media_type) continue;
+          const k = keyOf(item.media_type, item.id);
+          const prev = verifiedMap.get(k);
+          verifiedMap.set(k, prev ? {
+            ...prev,
+            ...item,
+            extra_tags: [...new Set([...(prev.extra_tags || []), ...(item.extra_tags || [])])],
+            verified_providers: [...new Set([...(prev.verified_providers || []), ...(item.verified_providers || [])])],
+            has_hindi: Boolean(prev.has_hindi || item.has_hindi),
+            has_english: Boolean(prev.has_english || item.has_english),
+            is_featured: Boolean(prev.is_featured || item.is_featured)
+          } : item);
+          const rowIso = String(row.updated_at || '');
+          if (rowIso && rowIso > maxSyncedCatalogIso) {
+            maxSyncedCatalogIso = rowIso;
+          }
+          if (item.title) lastUploadedTitle = String(item.title);
+          lastUploadedAt = rowIso || new Date().toISOString();
+          applied++;
+        } catch {}
+      }
+      if (applied > 0) {
+        turso.clearImportedStreamCache();
+        saveRuntime();
+      }
+      return applied;
+    } catch {
+      return 0;
+    }
   };
 
   const ensureDbLoaded = () => {
-    if (!db) return Promise.resolve();
+    if (!turso.configured) return Promise.resolve();
     if (dbInitPromise) return dbInitPromise;
     dbInitPromise = (async () => {
       try {
-        const [metaSnap, shardsSnap, deltasSnap] = await Promise.all([
-          db.collection('catalog_meta').doc('stats').get(),
-          db.collection('catalog_shards').get(),
-          db.collection('catalog_deltas').get().catch(() => null)
+        await turso.initSchema();
+        const [metaObj, catRes] = await Promise.all([
+          turso.getMeta('stats').catch(() => null),
+          turso.query(`SELECT item_key, payload_json, updated_at FROM nova_catalog_items`, [], 12000)
         ]);
         dbConnected = true;
 
-        if (metaSnap.exists) {
-          const m = metaSnap.data() || {};
-          totalChecked = Math.max(totalChecked, Number(m.totalChecked || 0));
-          totalRejected = Math.max(totalRejected, Number(m.totalRejected || 0));
-          if (m.lastUploadedTitle) lastUploadedTitle = String(m.lastUploadedTitle);
-          if (m.lastUploadedAt) lastUploadedAt = String(m.lastUploadedAt);
-          if (m.lastCronRunAt) lastCronRunAt = String(m.lastCronRunAt);
-          if (Number.isFinite(Number(m.bgScanQueueIdx))) bgScanQueueIdx = Number(m.bgScanQueueIdx);
-          if (m.scanCursors && typeof m.scanCursors === 'object') {
-            for (const [ck, cv] of Object.entries(m.scanCursors)) {
+        if (metaObj && typeof metaObj === 'object') {
+          totalChecked = Math.max(totalChecked, Number(metaObj.totalChecked || 0));
+          totalRejected = Math.max(totalRejected, Number(metaObj.totalRejected || 0));
+          if (metaObj.lastUploadedTitle) lastUploadedTitle = String(metaObj.lastUploadedTitle);
+          if (metaObj.lastUploadedAt) lastUploadedAt = String(metaObj.lastUploadedAt);
+          if (metaObj.lastCronRunAt) lastCronRunAt = String(metaObj.lastCronRunAt);
+          if (Number.isFinite(Number(metaObj.bgScanQueueIdx))) bgScanQueueIdx = Number(metaObj.bgScanQueueIdx);
+          if (metaObj.scanCursors && typeof metaObj.scanCursors === 'object') {
+            for (const [ck, cv] of Object.entries(metaObj.scanCursors)) {
               const pn = Number(cv);
               if (Number.isFinite(pn) && pn >= 1) scanCursors.set(ck, pn);
             }
           }
         }
 
-        if (!shardsSnap.empty) {
-          const orderedShards = [];
-          shardsSnap.forEach(doc => {
-            const d = doc.data() || {};
-            orderedShards.push({ index: Number(d.index || 0), items: Array.isArray(d.items) ? d.items : [] });
-          });
-          orderedShards.sort((a, b) => a.index - b.index);
-          const dbSeedMerged = new Map();
-          for (const sh of orderedShards) {
-            for (const item of sh.items) {
-              if (!item?.id || !item?.media_type) continue;
-              dbSeedMerged.set(keyOf(item.media_type, item.id), item);
+        const dbSeedMerged = new Map();
+        for (const row of (catRes?.rows || [])) {
+          if (!row?.payload_json) continue;
+          try {
+            const item = JSON.parse(row.payload_json);
+            if (!item?.id || !item?.media_type) continue;
+            dbSeedMerged.set(keyOf(item.media_type, item.id), item);
+            const rowIso = String(row.updated_at || '');
+            if (rowIso && rowIso > maxSyncedCatalogIso) {
+              maxSyncedCatalogIso = rowIso;
             }
-          }
-          if (deltasSnap && !deltasSnap.empty) {
-            const orderedDeltas = [];
-            deltasSnap.forEach(doc => {
-              const d = doc.data() || {};
-              orderedDeltas.push({ createdAt: String(d.createdAt || ''), items: Array.isArray(d.items) ? d.items : [] });
-            });
-            orderedDeltas.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-            for (const dl of orderedDeltas) {
-              for (const item of dl.items) {
-                if (!item?.id || !item?.media_type) continue;
-                dbSeedMerged.set(keyOf(item.media_type, item.id), item);
-              }
-            }
-          }
-          // Preserve all Firestore shard/delta items first, then append any newer bundled seed items not yet in Firestore
-          let missingSeedCount = 0;
-          const missingSeedItems = [];
-          for (const [k, item] of verifiedMap.entries()) {
-            if (!dbSeedMerged.has(k)) {
-              dbSeedMerged.set(k, item);
-              missingSeedItems.push(item);
-              missingSeedCount++;
-            }
-          }
-          verifiedMap.clear();
-          for (const [k, item] of dbSeedMerged.entries()) verifiedMap.set(k, item);
-          if (missingSeedCount > 0) {
-            // Non-blocking background sync so startup is always <1s even if daily free write quota is cooling down
-            const prevCount = verifiedMap.size - missingSeedCount;
-            const bgSync = missingSeedItems.length <= 60
-              ? persistDeltaToFirestore(missingSeedItems, true)
-              : persistShardsToFirestore({ startShardIdx: Math.floor(prevCount / SHARD_SIZE), writeShards: true, saveMeta: true });
-            bgSync.catch(() => {});
-          }
-        } else {
-          // One-time migration from legacy verified_titles collection + local seed into compact catalog_shards
-          const legacySnap = await db.collection('verified_titles').get().catch(() => null);
-          if (legacySnap && !legacySnap.empty) {
-            legacySnap.forEach(doc => {
-              const item = doc.data();
-              if (!item?.id || !item?.media_type) return;
-              verifiedMap.set(keyOf(item.media_type, item.id), item);
-            });
-          }
-          console.log(`[NOVA Firestore] Migrating ${verifiedMap.size} verified titles into compact catalog_shards on ${dbName}...`);
-          await persistShardsToFirestore({ writeAllShards: true, writeShards: true, saveMeta: true });
+          } catch {}
         }
-        console.log(`[NOVA Firestore] Ready (${dbName}): ${verifiedMap.size} permanent verified playable titles across ${Math.max(1, Math.ceil(verifiedMap.size / SHARD_SIZE))} shard(s).`);
+
+        const missingSeedItems = [];
+        for (const [k, item] of verifiedMap.entries()) {
+          if (!dbSeedMerged.has(k)) {
+            dbSeedMerged.set(k, item);
+            missingSeedItems.push(item);
+          }
+        }
+        verifiedMap.clear();
+        for (const [k, item] of dbSeedMerged.entries()) verifiedMap.set(k, item);
+
+        if (missingSeedItems.length > 0) {
+          console.log(`[NOVA Turso] Seeding ${missingSeedItems.length} local verified catalog titles into Turso (${dbName})...`);
+          persistDeltaToFirestore(missingSeedItems, true)
+            .then(() => {
+              const nowIso = new Date().toISOString();
+              if (nowIso > maxSyncedCatalogIso) maxSyncedCatalogIso = nowIso;
+              console.log(`[NOVA Turso] Seeded ${missingSeedItems.length} titles (${verifiedMap.size} total in Turso).`);
+            })
+            .catch(() => {});
+        } else {
+          console.log(`[NOVA Turso] Ready (${dbName}): ${verifiedMap.size} permanent verified playable titles loaded.`);
+        }
       } catch (err) {
-        console.warn('[NOVA Firestore] Startup load failed (continuing with local seed):', err?.message || err);
+        console.warn('[NOVA Turso] Startup load failed (continuing with local seed):', err?.message || err);
         dbConnected = false;
       }
     })();
     return dbInitPromise;
   };
 
-  // Start loading permanent database immediately on server boot
+  // Start loading permanent Turso database immediately on server boot
   ensureDbLoaded().catch(() => {});
 
   const upsertVerified = (entry) => {
@@ -1218,8 +1156,11 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
   };
 
   return {
+    turso,
+    syncRecentTursoUpdates,
     async getCatalog() {
       await Promise.all([ensureDbLoaded(), ensureHealthChecked()]);
+      await syncRecentTursoUpdates({ force: false });
       const items = Array.from(verifiedMap.values()).map(item => ({
         ...item,
         is_temporarily_down: isItemTemporarilyDown(item)
@@ -1236,6 +1177,7 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
     verifyTitleLivePlayable,
     async getStats() {
       await Promise.all([ensureDbLoaded(), ensureHealthChecked()]);
+      await syncRecentTursoUpdates({ force: false });
       return getStats();
     },
     async getItemHint(mediaType, id) {
@@ -1264,8 +1206,7 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
       };
     },
     async findItemBySlug(rawSlug) {
-      // Never block HTML delivery on cold Firestore sync; wait at most 450ms if DB isn't loaded yet
-      if (db && !dbConnected) {
+      if (turso.configured && !dbConnected) {
         await Promise.race([
           ensureDbLoaded().catch(() => {}),
           new Promise((r) => setTimeout(r, 450))
@@ -1290,7 +1231,7 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
       return null;
     },
     async findItemById(mediaType, id) {
-      if (db && !dbConnected) {
+      if (turso.configured && !dbConnected) {
         await Promise.race([
           ensureDbLoaded().catch(() => {}),
           new Promise((r) => setTimeout(r, 450))
@@ -1312,7 +1253,7 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
     async markProviderAlive(mediaType, id, provider, extra = {}) {
       await ensureDbLoaded();
       const prov = String(provider || '').trim().toLowerCase();
-      if (!['vegaplay', 'vidrock', 'castle', 'delta', 'gama', 'beta', 'lamda', 'anime', 'anikage', 'animesalt'].includes(prov)) {
+      if (!['turso', 'vegaplay', 'vidrock', 'castle', 'delta', 'gama', 'beta', 'lamda', 'anime', 'anikage', 'animesalt'].includes(prov)) {
         return { updated: false };
       }
       const mType = mediaType === 'tv' ? 'tv' : 'movie';
@@ -1325,8 +1266,8 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
       if (prevProvs.includes(prov) && !wantHindi && !wantEnglish) {
         return { updated: false, providers: prevProvs };
       }
-      const provOrder = { vegaplay: 0, vidrock: 1, castle: 2, delta: 3, gama: 4, beta: 5, lamda: 6, anime: 7, anikage: 8, animesalt: 9 };
-      const nextProvs = [...new Set([...prevProvs, prov])].sort((a, b) => (provOrder[a] || 99) - (provOrder[b] || 99));
+      const provOrder = { turso: -1, vegaplay: 0, vidrock: 1, castle: 2, delta: 3, gama: 4, beta: 5, lamda: 6, anime: 7, anikage: 8, animesalt: 9 };
+      const nextProvs = [...new Set([...prevProvs, prov])].sort((a, b) => ((provOrder[a] ?? 99) - (provOrder[b] ?? 99)));
       const updatedEntry = {
         ...item,
         verified_providers: nextProvs,
@@ -1559,7 +1500,8 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
       const removedTitles = [];
       const rescuedTitles = [];
 
-      const provOrder = { vegaplay: 0, vidrock: 1, castle: 2, delta: 3, gama: 4, beta: 5, lamda: 6, anime: 7, anikage: 8, animesalt: 9 };
+      const removedKeys = [];
+      const provOrder = { turso: -1, vegaplay: 0, vidrock: 1, castle: 2, delta: 3, gama: 4, beta: 5, lamda: 6, anime: 7, anikage: 8, animesalt: 9 };
       activeScans++;
       try {
         for (let i = 0; i < targets.length; i += 6) {
@@ -1590,7 +1532,7 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
                 const updated = {
                   ...item,
                   verified_providers: remainingProvs,
-                  has_hindi: origLang === 'hi' || remainingProvs.some(p => p === 'delta' || p === 'gama')
+                  has_hindi: origLang === 'hi' || remainingProvs.some(p => p === 'turso' || p === 'delta' || p === 'gama')
                 };
                 verifiedMap.set(k, updated);
                 strippedVegaKeptOther++;
@@ -1615,7 +1557,7 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
               ]);
 
               if (recheck?.ok && Array.isArray(recheck.providers) && recheck.providers.length) {
-                const sorted = [...new Set(recheck.providers)].sort((a, b) => (provOrder[a] || 99) - (provOrder[b] || 99));
+                const sorted = [...new Set(recheck.providers)].sort((a, b) => ((provOrder[a] ?? 99) - (provOrder[b] ?? 99)));
                 verifiedMap.set(k, {
                   ...item,
                   verified_providers: sorted,
@@ -1627,6 +1569,7 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
                 rescuedTitles.push(`${item.title} [${sorted.join(',')}]`);
               } else {
                 verifiedMap.delete(k);
+                removedKeys.push(k);
                 rejectedMap.set(k, Date.now());
                 removedUnplayable++;
                 removedTitles.push(item.title);
@@ -1637,21 +1580,10 @@ export function createLiveCatalogManager({ seedPath, runtimePath, firebaseConfig
 
         if (strippedVegaKeptOther > 0 || rescuedByOther > 0 || removedUnplayable > 0) {
           saveRuntime();
-          // Rewrite all Firestore shards cleanly and purge stale delta docs so removed items stay gone
-          await persistShardsToFirestore({ writeAllShards: true, writeShards: true, saveMeta: true });
-          if (db) {
-            try {
-              const deltasSnap = await db.collection('catalog_deltas').get();
-              if (!deltasSnap.empty) {
-                const docs = deltasSnap.docs;
-                for (let d = 0; d < docs.length; d += 20) {
-                  const batch = db.batch();
-                  for (const doc of docs.slice(d, d + 20)) batch.delete(doc.ref);
-                  await batch.commit();
-                }
-              }
-            } catch {}
+          if (removedKeys.length > 0 && turso.configured) {
+            await turso.deleteCatalogKeys(removedKeys).catch(() => {});
           }
+          await persistShardsToFirestore({ writeShards: true, saveMeta: true });
         }
       } finally {
         activeScans = Math.max(0, activeScans - 1);

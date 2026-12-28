@@ -74,9 +74,17 @@ export const FMHY_SERVERS = [
   {
     id: 'nova_auto',
     name: 'NOVA Custom 1 (Smart Hindi/4K)',
-    badge: 'VERIFIED WORKING • HINDI PRIORITY',
+    badge: 'VERIFIED WORKING • TURSO + HINDI PRIORITY',
     mode: 'custom',
     provider: 'auto',
+    recommended: true
+  },
+  {
+    id: 'nova_turso',
+    name: 'NOVA Cloud Studio (Turso Imported)',
+    badge: 'EXTENSION SYNC • DIRECT HD/4K',
+    mode: 'custom',
+    provider: 'turso',
     recommended: true
   },
   {
@@ -767,6 +775,73 @@ async function resolveSingleDirectProvider(provider, mediaType, tmdbId, s = 1, e
     return hydrated;
   }
 
+  if (provider === 'turso') {
+    const qs = new URLSearchParams({
+      provider: 'turso',
+      type: mediaType === 'tv' ? 'tv' : 'movie',
+      id: String(tmdbId || ''),
+      s: String(s || 1),
+      e: String(e || 1)
+    });
+    if (opts?.title) qs.set('title', String(opts.title).slice(0, 120));
+    if (opts?.year) qs.set('year', String(opts.year).slice(0, 8));
+    if (origLang) qs.set('origLang', origLang);
+    if (opts?.bypassCache) qs.set('bypass', '1');
+
+    // 1. Try server-warmed & proxied Turso bundle first
+    try {
+      const res = await fetchWithTimeout(`/api/backup-stream?${qs.toString()}`, {}, 7500);
+      if (res.ok) {
+        const data = await res.json();
+        const hydrated = data?.ok ? hydrateServerFastBundle(data.bundle) : null;
+        if (hydrated?.sources?.length) return hydrated;
+      }
+    } catch {}
+
+    // 2. Client-side regional fallback (for Bangladesh/India IP-bound CDNs like MovieBox/NetMirror imported via Extension)
+    const rawRes = await fetchWithTimeout(`/api/turso-stream?${qs.toString()}`, {}, 6500);
+    if (!rawRes.ok) throw new Error(`Turso stream HTTP ${rawRes.status}`);
+    const rawData = await rawRes.json();
+    const list = Array.isArray(rawData?.streams) ? rawData.streams : [];
+    const playable = list.filter(st => st?.url && /^https?:\/\//i.test(st.url) && !st.isEmbed && st.format !== 'embed' && !/\.(mkv|mpd)(\?|$)/i.test(st.url));
+    if (!playable.length) throw new Error('Turso stream empty');
+    const sources = playable.slice(0, 5).map((st, idx) => {
+      const isDirectMp4 = st.format === 'mp4' || st.type === 'mp4' || /\.(mp4|webm)(\?|$)/i.test(st.url);
+      const desc = buildCandidateDescriptor(st.url, st.headers || {}, isDirectMp4 ? 'mp4' : 'hls');
+      if (!desc) return null;
+      // Allow browser to test direct CDN URL too if server proxy was geo-fenced
+      if (desc.isHls && !desc.candidates.includes(st.url)) {
+        desc.candidates = [...desc.candidates, st.url];
+      } else if (!desc.isHls) {
+        desc.candidates = [st.url, ...desc.candidates.filter(u => u !== st.url)];
+      }
+      const normLang = normalizeTrackLanguage(st.language || st.audio || (st.isHindi ? 'Hindi' : ''), origLang, idx === 0 && rawData.has_hindi ? 'Hindi' : 'Original');
+      return {
+        ...desc,
+        quality: st.quality || rawData.primary_quality || '1080p HD',
+        language: normLang,
+        label: st.label || (st.provider ? `${normLang} (${st.provider})` : normLang)
+      };
+    }).filter(Boolean);
+    const subs = Array.isArray(rawData.subtitles)
+      ? rawData.subtitles.filter(x => x && x.url).map(x => ({
+          label: formatSubLangLabel(x.label || x.lang || 'English'),
+          lang: String(x.lang || 'en').slice(0, 2).toLowerCase(),
+          url: x.url,
+          source: x.source || 'Turso Studio'
+        }))
+      : [];
+    const provTag = rawData.primary_provider ? String(rawData.primary_provider).toUpperCase() : 'STUDIO';
+    return verifyProviderBundle({
+      provider: 'turso',
+      providerLabel: rawData.has_hindi ? `NOVA Cloud (${provTag} • Hindi/HD)` : `NOVA Cloud (${provTag} • HD)`,
+      hasHindi: Boolean(rawData.has_hindi),
+      hasEnglish: Boolean(rawData.has_english),
+      sources,
+      subtitles: subs
+    });
+  }
+
   if (['vidrock', 'castle', 'anikage', 'animesalt'].includes(provider)) {
     const qs = new URLSearchParams({
       provider,
@@ -1039,6 +1114,7 @@ export async function resolveNovaCustomStream(provider, mediaType, tmdbId, s = 1
   const skipDelta = !meta?.bypassCache && (srvHealth.delta === false || isProviderRecentlyDown('delta'));
   const skipGama = !meta?.bypassCache && (srvHealth.gama === false || isProviderRecentlyDown('gama'));
 
+  const tursoTask = wrapAndRecord('turso', meta);
   const vegaTask = skipVega ? Promise.reject(new Error('VegaPlay temporarily down')) : wrapAndRecord('vegaplay', meta);
   const vidrockTask = skipVidrock ? Promise.reject(new Error('VidRock temporarily down')) : wrapAndRecord('vidrock', meta);
   const castleTask = skipCastle ? Promise.reject(new Error('Castle temporarily down')) : wrapAndRecord('castle', meta);
@@ -1052,12 +1128,20 @@ export async function resolveNovaCustomStream(provider, mediaType, tmdbId, s = 1
   const animesaltTask = isAnimeOrAnim ? wrapAndRecord('animesalt', meta) : null;
 
   const allTasks = [
-    vegaTask, vidrockTask, castleTask, deltaTask, gamaTask, betaTask, lamdaTask,
+    tursoTask, vegaTask, vidrockTask, castleTask, deltaTask, gamaTask, betaTask, lamdaTask,
     ...(animeTask ? [animeTask] : []),
     ...(anikageTask ? [anikageTask] : []),
     ...(animesaltTask ? [animesaltTask] : [])
   ];
   allTasks.forEach(p => p.catch(() => {}));
+
+  try {
+    const tursoWinner = await tursoTask;
+    if (tursoWinner?.sources?.length) {
+      directStreamMemCache.set(cacheKey, { ts: Date.now(), data: tursoWinner });
+      return tursoWinner;
+    }
+  } catch {}
 
   // Fast HLS pool
   const fastHlsRace = Promise.any([

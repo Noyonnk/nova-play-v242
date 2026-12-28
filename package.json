@@ -1,6 +1,6 @@
 {
   "name": "nova-play-auto-stream",
-  "version": "1.5.8",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,5 @@
   "engines": {
     "node": ">=22.0.0"
   },
-  "dependencies": {
-    "firebase-admin": "^14.7.0"
-  }
+  "dependencies": {}
 }

@@ -51,7 +51,7 @@ const RESTRICTED_HEADERS = new Set([
 
 function setCommonHeaders(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, HEAD, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', '*');
   res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges, Content-Type');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -3243,6 +3243,76 @@ async function resolveFastProviderOnServerInner(provider, mediaType, tmdbId, s, 
     };
   }
 
+  if (provider === 'turso') {
+    if (!liveCatalog?.turso?.configured) {
+      throw new Error('Turso not configured');
+    }
+    const row = await liveCatalog.turso.getImportedStream(mediaType, tmdbId, s, e, {
+      bypassCache: Boolean(meta.bypassCache)
+    });
+    if (!row || !Array.isArray(row.streams) || !row.streams.length) {
+      throw new Error('Turso imported stream not found');
+    }
+    const playableCandidates = row.streams
+      .filter((st) => {
+        if (!st || !st.url || !/^https?:\/\//i.test(st.url)) return false;
+        if (st.isEmbed || st.format === 'embed') return false;
+        if (/\.(mkv|mpd)(\?|$)/i.test(st.url)) return false;
+        return true;
+      })
+      .slice(0, 4);
+    if (!playableCandidates.length) {
+      throw new Error('Turso imported stream has no direct HLS/MP4 URLs');
+    }
+    const settled = await Promise.allSettled(
+      playableCandidates.map((st, idx) => {
+        const hdrs = (st.headers && typeof st.headers === 'object' && Object.keys(st.headers).length)
+          ? st.headers
+          : (row.headers || {});
+        const rawLang = st.language || st.audio || (st.isHindi ? 'Hindi' : (idx === 0 && row.has_hindi ? 'Hindi' : 'Original'));
+        const normLang = normalizeServerTrackLang(rawLang, origLang, 'Original');
+        const label = st.label || (st.provider ? `${normLang} (${st.provider})` : normLang);
+        const isDirectMp4 = st.format === 'mp4' || st.type === 'mp4' || /\.(mp4|webm)(\?|$)/i.test(st.url);
+        return isDirectMp4
+          ? probeDirectMp4SourceForFastStream(st.url, hdrs, {
+              quality: st.quality || row.primary_quality || '1080p HD',
+              language: normLang,
+              label
+            }, 5000)
+          : warmHlsSourceForFastStream(st.url, hdrs, {
+              quality: st.quality || row.primary_quality || '1080p HD',
+              language: normLang,
+              label,
+              proxyAllSegments: true
+            }, 6000);
+      })
+    );
+    const rawWarmed = settled.filter(r => r.status === 'fulfilled' && r.value?.url).map(r => r.value);
+    const sources = finalizeProviderHlsSources(rawWarmed, origLang, 4);
+    if (!sources.length) {
+      throw new Error('Turso imported stream token expired or region-fenced on server');
+    }
+    const subs = Array.isArray(row.subtitles)
+      ? row.subtitles.filter(x => x && x.url).map(x => ({
+          label: formatServerSubLabel(x.label || x.lang || 'English'),
+          lang: String(x.lang || 'en').slice(0, 2).toLowerCase(),
+          url: x.url,
+          source: x.source || 'Turso Studio'
+        }))
+      : [];
+    const hasHindi = Boolean(row.has_hindi) || sources.some(src => /hindi|\bhi\b/i.test(String(src.language || src.label || ''))) || origLang === 'hi';
+    const hasEnglish = Boolean(row.has_english) || sources.some(src => /english|\ben\b/i.test(String(src.language || src.label || ''))) || origLang === 'en';
+    const provTag = row.primary_provider ? String(row.primary_provider).toUpperCase() : 'STUDIO';
+    return {
+      provider: 'turso',
+      providerLabel: hasHindi ? `NOVA Cloud (${provTag} • Hindi/HD)` : `NOVA Cloud (${provTag} • HD)`,
+      hasHindi,
+      hasEnglish,
+      sources,
+      subtitles: subs
+    };
+  }
+
   throw new Error(`Unknown provider: ${provider}`);
 }
 
@@ -3333,7 +3403,7 @@ async function resolveFastStreamOnServer({
     const srvHealth = hint?.providerHealth || {};
     const knownProviders = Array.isArray(hint?.providers) ? hint.providers : [];
     const effOrigLang = String(origLang || hint?.origLang || '').toLowerCase();
-    const meta = { title, year, origLang: effOrigLang, isAnime, isAnimation };
+    const meta = { title, year, origLang: effOrigLang, isAnime, isAnimation, bypassCache };
 
     const skipVega = !bypassCache && srvHealth.vegaplay === false;
     const skipVidrock = !bypassCache && srvHealth.vidrock === false;
@@ -3381,6 +3451,7 @@ async function resolveFastStreamOnServer({
               throw err;
             });
 
+    const tursoTask = liveCatalog?.turso?.configured ? launchProv('turso', false) : null;
     const vegaTask = launchProv('vegaplay', skipVega);
     const vidrockTask = launchProv('vidrock', skipVidrock);
     const eagerCastle = !skipCastle;
@@ -3394,6 +3465,7 @@ async function resolveFastStreamOnServer({
     const animesaltTask = !skipAnimeSalt ? launchProv('animesalt', false) : null;
 
     [
+      ...(tursoTask ? [tursoTask] : []),
       vegaTask, vidrockTask, deltaTask, gamaTask, betaTask, lamdaTask,
       ...(castleTask ? [castleTask] : []),
       ...(animeTask ? [animeTask] : []),
@@ -3402,6 +3474,7 @@ async function resolveFastStreamOnServer({
     ].forEach(p => p.catch(() => {}));
 
     const fastHlsRace = Promise.any([
+      ...(tursoTask ? [tursoTask] : []),
       vidrockTask,
       betaTask,
       lamdaTask,
@@ -3417,8 +3490,13 @@ async function resolveFastStreamOnServer({
     });
 
     let winner = null;
+    if (tursoTask) {
+      try {
+        winner = await tursoTask;
+      } catch {}
+    }
 
-    if (isAnime && (animeTask || anikageTask || animesaltTask)) {
+    if (!winner && isAnime && (animeTask || anikageTask || animesaltTask)) {
       const animeHindiPool = [];
       if (!skipVega) animeHindiPool.push(onlyIfHindi(vegaTask));
       if (!skipVidrock) animeHindiPool.push(onlyIfHindi(vidrockTask));
@@ -3650,7 +3728,7 @@ async function handleHindiStream(req, res, searchParams) {
 
 async function handleBackupStream(req, res, searchParams) {
   const provider = String(searchParams.get('provider') || 'vidrock').toLowerCase().trim();
-  if (!['vidrock', 'castle', 'anikage', 'animesalt'].includes(provider)) {
+  if (!['turso', 'vidrock', 'castle', 'anikage', 'animesalt'].includes(provider)) {
     return sendBuffer(req, res, 400, 'application/json; charset=utf-8', Buffer.from('{"ok":false,"error":"Unsupported backup provider"}'));
   }
   const mediaType = searchParams.get('type') === 'tv' ? 'tv' : 'movie';
@@ -3660,12 +3738,13 @@ async function handleBackupStream(req, res, searchParams) {
   const title = String(searchParams.get('title') || '').slice(0, 120);
   const year = String(searchParams.get('year') || '').slice(0, 8);
   const origLang = String(searchParams.get('origLang') || '').slice(0, 10);
+  const bypassCache = searchParams.get('bypass') === '1';
   if (!(tmdbId > 0) && !title) {
     return sendBuffer(req, res, 400, 'application/json; charset=utf-8', Buffer.from('{"ok":false,"error":"Missing id or title"}'));
   }
   const t0 = Date.now();
   try {
-    const bundle = await resolveFastProviderOnServer(provider, mediaType, tmdbId, s, e, { title, year, origLang });
+    const bundle = await resolveFastProviderOnServer(provider, mediaType, tmdbId, s, e, { title, year, origLang, bypassCache });
     const raw = Buffer.from(JSON.stringify({ ok: true, bundle, elapsedMs: Date.now() - t0 }), 'utf8');
     const gz = zlib.gzipSync(raw, { level: 5 });
     return sendGzippableBuffer(req, res, 200, 'application/json; charset=utf-8', raw, gz, 'no-store');
@@ -3673,6 +3752,110 @@ async function handleBackupStream(req, res, searchParams) {
     const msg = JSON.stringify({ ok: false, error: err?.message || String(err), elapsedMs: Date.now() - t0 });
     return sendBuffer(req, res, 404, 'application/json; charset=utf-8', Buffer.from(msg, 'utf8'));
   }
+}
+
+async function handleTursoStream(req, res, searchParams) {
+  if (!liveCatalog?.turso?.configured) {
+    return sendBuffer(req, res, 404, 'application/json; charset=utf-8', Buffer.from('{"ok":false,"error":"Turso not configured"}'));
+  }
+  const mediaType = searchParams.get('type') === 'tv' ? 'tv' : 'movie';
+  const tmdbId = Number(searchParams.get('id') || 0);
+  const s = Math.max(1, Number(searchParams.get('s') || 1) || 1);
+  const e = mediaType === 'tv' ? Math.max(1, Number(searchParams.get('e') || 1) || 1) : 1;
+  const bypassCache = searchParams.get('bypass') === '1';
+  if (!(tmdbId > 0)) {
+    return sendBuffer(req, res, 400, 'application/json; charset=utf-8', Buffer.from('{"ok":false,"error":"Missing id"}'));
+  }
+  try {
+    const row = await liveCatalog.turso.getImportedStream(mediaType, tmdbId, s, e, { bypassCache });
+    if (!row || !Array.isArray(row.streams) || !row.streams.length) {
+      return sendBuffer(req, res, 404, 'application/json; charset=utf-8', Buffer.from('{"ok":false,"error":"No imported stream in Turso"}'));
+    }
+    const payload = {
+      ok: true,
+      media_type: row.media_type,
+      tmdb_id: row.tmdb_id,
+      season: row.season,
+      episode: row.episode,
+      title: row.title || '',
+      primary_provider: row.primary_provider || 'turso',
+      primary_quality: row.primary_quality || '1080p HD',
+      has_hindi: Boolean(row.has_hindi),
+      has_english: Boolean(row.has_english),
+      streams: row.streams,
+      subtitles: row.subtitles || [],
+      updated_at: row.updated_at || ''
+    };
+    return sendBuffer(req, res, 200, 'application/json; charset=utf-8', Buffer.from(JSON.stringify(payload), 'utf8'));
+  } catch (err) {
+    return sendBuffer(req, res, 502, 'application/json; charset=utf-8', Buffer.from(JSON.stringify({ ok: false, error: err?.message || String(err) }), 'utf8'));
+  }
+}
+
+async function handleTursoSync(req, res, searchParams) {
+  try {
+    const mediaType = searchParams.get('type');
+    const tmdbId = Number(searchParams.get('id') || 0);
+    const s = Number(searchParams.get('s') || 0);
+    const e = Number(searchParams.get('e') || 0);
+    if (mediaType && tmdbId > 0) {
+      const mType = mediaType === 'tv' ? 'tv' : 'movie';
+      if (s > 0) {
+        const key = `${mType}:${tmdbId}:${s}:${mType === 'tv' ? Math.max(1, e || 1) : 1}`;
+        fastStreamCache.delete(key);
+        liveCatalog?.turso?.clearImportedStreamCache(mType, tmdbId, s, e || 1);
+      } else {
+        for (const k of Array.from(fastStreamCache.keys())) {
+          if (k.startsWith(`${mType}:${tmdbId}:`)) fastStreamCache.delete(k);
+        }
+        liveCatalog?.turso?.clearImportedStreamCache();
+      }
+    } else {
+      fastStreamCache.clear();
+      liveCatalog?.turso?.clearImportedStreamCache();
+    }
+    const synced = liveCatalog?.syncRecentTursoUpdates
+      ? await liveCatalog.syncRecentTursoUpdates({ force: true })
+      : 0;
+    catalogHttpCache = { key: '', raw: null, gz: null };
+    const stats = await liveCatalog.getStats();
+    return sendBuffer(
+      req,
+      res,
+      200,
+      'application/json; charset=utf-8',
+      Buffer.from(JSON.stringify({ ok: true, syncedCatalogItems: synced, totalVerified: stats.totalVerified }), 'utf8')
+    );
+  } catch (err) {
+    return sendBuffer(
+      req,
+      res,
+      500,
+      'application/json; charset=utf-8',
+      Buffer.from(JSON.stringify({ ok: false, error: err?.message || String(err) }), 'utf8')
+    );
+  }
+}
+
+async function handleDbHealth(req, res) {
+  const [tursoHealth, stats] = await Promise.all([
+    liveCatalog?.turso?.getHealthSummary ? liveCatalog.turso.getHealthSummary() : { configured: false, connected: false },
+    liveCatalog.getStats().catch(() => ({}))
+  ]);
+  const body = JSON.stringify({
+    ok: Boolean(tursoHealth?.connected),
+    database: 'turso',
+    turso: tursoHealth,
+    catalogStats: {
+      totalVerified: stats.totalVerified || 0,
+      moviesCount: stats.moviesCount || 0,
+      seriesCount: stats.seriesCount || 0,
+      hindiCount: stats.hindiCount || 0,
+      dbConnected: Boolean(stats.dbConnected),
+      dbEngine: stats.dbEngine || 'turso'
+    }
+  }, null, 2);
+  return sendBuffer(req, res, 200, 'application/json; charset=utf-8', Buffer.from(body, 'utf8'));
 }
 
 async function handleSubFile(req, res, searchParams) {
@@ -3730,6 +3913,12 @@ const server = http.createServer(async (req, res) => {
 
     if (rawRel === 'api/vixsrc-hls') {
       await handleVixsrcHls(req, res, parsedUrl.searchParams);
+    } else if (rawRel === 'api/db-health') {
+      await handleDbHealth(req, res);
+    } else if (rawRel === 'api/turso-stream') {
+      await handleTursoStream(req, res, parsedUrl.searchParams);
+    } else if (rawRel === 'api/turso-sync') {
+      await handleTursoSync(req, res, parsedUrl.searchParams);
     } else if (rawRel === 'api/prewarm-stream') {
       handlePrewarmStream(req, res, parsedUrl.searchParams);
     } else if (rawRel === 'api/fast-stream') {
