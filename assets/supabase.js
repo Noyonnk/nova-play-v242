@@ -121,12 +121,15 @@ async function ensureCatalogInitialized() {
   if (store.initPromise) return store.initPromise;
 
   store.initPromise = (async () => {
-    const [verifiedRes, upcomingMovies, peopleP1, peopleP2] = await Promise.all([
-      fetch('/api/verified-catalog', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
-      tmdbFetch('/movie/upcoming', { page: 1 }).catch(() => ({ results: [] })),
-      tmdbFetch('/person/popular', { page: 1 }).catch(() => ({ results: [] })),
-      tmdbFetch('/person/popular', { page: 2 }).catch(() => ({ results: [] }))
-    ]);
+    const verifiedRes = await fetch('/api/verified-catalog', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    // Empty Turso catalog => no TMDB-only shelves (Coming Soon / Actors) until titles are imported
+    const catalogHasItems = !!(verifiedRes && Array.isArray(verifiedRes.items) && verifiedRes.items.length > 0);
+    const emptyRes = { results: [] };
+    const [upcomingMovies, peopleP1, peopleP2] = catalogHasItems ? await Promise.all([
+      tmdbFetch('/movie/upcoming', { page: 1 }).catch(() => emptyRes),
+      tmdbFetch('/person/popular', { page: 1 }).catch(() => emptyRes),
+      tmdbFetch('/person/popular', { page: 2 }).catch(() => emptyRes)
+    ]) : [emptyRes, emptyRes, emptyRes];
 
     if (verifiedRes && Array.isArray(verifiedRes.items)) {
       // Turso catalog only: an empty catalog stays empty (no TMDB popular fallback)
