@@ -1131,6 +1131,7 @@ export function createLiveCatalogManager({ seedPath, runtimePath, tursoClient = 
 
   let bgWatchdogRunning = false;
   const maybeTriggerAutoUploadInBackground = () => {
+    if (process.env.AUTO_CATALOG_UPLOAD !== "1") return false; // extension-only catalog (Turso)
     if (bgWatchdogRunning || isScanning()) return false;
     const now = Date.now();
     if (lastCronRunAt) {
