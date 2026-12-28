@@ -128,8 +128,9 @@ async function ensureCatalogInitialized() {
       tmdbFetch('/person/popular', { page: 2 }).catch(() => ({ results: [] }))
     ]);
 
-    if (verifiedRes && Array.isArray(verifiedRes.items) && verifiedRes.items.length > 0) {
-      ingestVerifiedCatalogItems(store, verifiedRes.items);
+    if (verifiedRes && Array.isArray(verifiedRes.items)) {
+      // Turso catalog only: an empty catalog stays empty (no TMDB popular fallback)
+      if (verifiedRes.items.length > 0) ingestVerifiedCatalogItems(store, verifiedRes.items);
       store.liveStats = verifiedRes.stats || null;
     } else {
       // Emergency fallback if /api/verified-catalog isn't present (e.g. legacy Windows server.ps1)
