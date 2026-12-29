@@ -845,28 +845,9 @@ export function createLiveCatalogManager({ seedPath, runtimePath, tursoClient = 
           } catch {}
         }
 
-        const missingSeedItems = [];
-        for (const [k, item] of verifiedMap.entries()) {
-          if (!dbSeedMerged.has(k)) {
-            dbSeedMerged.set(k, item);
-            missingSeedItems.push(item);
-          }
-        }
         verifiedMap.clear();
         for (const [k, item] of dbSeedMerged.entries()) verifiedMap.set(k, item);
-
-        if (missingSeedItems.length > 0) {
-          console.log(`[NOVA Turso] Seeding ${missingSeedItems.length} local verified catalog titles into Turso (${dbName})...`);
-          persistDeltaToFirestore(missingSeedItems, true)
-            .then(() => {
-              const nowIso = new Date().toISOString();
-              if (nowIso > maxSyncedCatalogIso) maxSyncedCatalogIso = nowIso;
-              console.log(`[NOVA Turso] Seeded ${missingSeedItems.length} titles (${verifiedMap.size} total in Turso).`);
-            })
-            .catch(() => {});
-        } else {
-          console.log(`[NOVA Turso] Ready (${dbName}): ${verifiedMap.size} permanent verified playable titles loaded.`);
-        }
+        console.log(`[NOVA Turso] Ready (${dbName}): ${verifiedMap.size} permanent verified playable titles loaded.`);
       } catch (err) {
         console.warn('[NOVA Turso] Startup load failed (continuing with local seed):', err?.message || err);
         dbConnected = false;

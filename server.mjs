@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import './load_env.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,10 +15,11 @@ import {
   resolveAniKageStream,
   resolveAnimeSaltStream
 } from './backup_hub.mjs';
+import { createDeadLinkScanner } from './dead_link_scanner.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.dirname(__filename);
-const PORT = Number(process.env.PORT || process.argv[2] || 8095);
+const PORT = Number(process.env.SERVER_PORT || process.env.PORT || process.argv[2] || 8095);
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const liveCatalog = createLiveCatalogManager({
   seedPath: path.join(ROOT, 'data', 'verified_catalog.json'),
@@ -1662,7 +1664,21 @@ async function handleStatic(req, res, rawRel, searchParams) {
     }
   }
 
-  let fullPath = path.resolve(ROOT, relPath);
+  const relNormalized = path.posix.normalize('/' + String(relPath || '').replace(/\\/g, '/')).replace(/^\/+/, '');
+  const relSegments = relNormalized.split('/').filter(Boolean);
+  const blockedTopDirs = new Set(['node_modules', 'backup', 'data']);
+  const blockedExact = new Set(['index.js', 'package.json', 'package-lock.json', 'bun.lock', 'firestore.rules']);
+  if (
+    relSegments.some(seg => seg.startsWith('.')) ||
+    (relSegments.length > 0 && blockedTopDirs.has(relSegments[0].toLowerCase())) ||
+    blockedExact.has(relNormalized.toLowerCase()) ||
+    /\.(mjs|ps1|bat|sh|lock|env)$/i.test(relNormalized) ||
+    /^firebase-.*\.json$/i.test(relNormalized)
+  ) {
+    return sendBuffer(req, res, 404, 'text/plain; charset=utf-8', Buffer.from('404 Not Found'));
+  }
+
+  let fullPath = path.resolve(ROOT, relNormalized);
   const rootPrefix = ROOT.endsWith(path.sep) ? ROOT : ROOT + path.sep;
 
   if (fullPath.startsWith(rootPrefix) && !fs.existsSync(fullPath) && !path.extname(fullPath)) {
@@ -3838,6 +3854,67 @@ async function handleTursoSync(req, res, searchParams) {
   }
 }
 
+const deadLinkScanner = createDeadLinkScanner({
+  turso: liveCatalog?.turso,
+  resolveVidRockStream,
+  resolveCastleStream,
+  resolveAniKageStream,
+  resolveAnimeSaltStream,
+  resolveHindiMultiAudioStream,
+  onStreamUpdated: (mediaType, tmdbId, season, episode) => {
+    const mType = mediaType === 'tv' ? 'tv' : 'movie';
+    const idNum = Number(tmdbId || 0);
+    const sNum = Math.max(1, Number(season) || 1);
+    const eNum = mType === 'tv' ? Math.max(1, Number(episode) || 1) : 1;
+    liveCatalog?.turso?.clearImportedStreamCache?.(mType, idNum, sNum, eNum);
+    fastStreamCache.delete(`${mType}:${idNum}:${sNum}:${eNum}`);
+  }
+});
+
+async function handleDeadLinkScannerStatus(req, res) {
+  const body = JSON.stringify({
+    ok: true,
+    ...deadLinkScanner.getStatus()
+  }, null, 2);
+  return sendBuffer(req, res, 200, 'application/json; charset=utf-8', Buffer.from(body, 'utf8'));
+}
+
+async function handleDeadLinkScannerRun(req, res, searchParams) {
+  const force = searchParams.get('force') === '1';
+  const wait = searchParams.get('wait') === '1';
+  const limitRaw = Number(searchParams.get('limit') || 0);
+  const opts = { force, reason: 'manual_api' };
+  if (limitRaw > 0) opts.limit = limitRaw;
+
+  if (wait) {
+    const result = await deadLinkScanner.runScan(opts);
+    return sendBuffer(
+      req,
+      res,
+      200,
+      'application/json; charset=utf-8',
+      Buffer.from(JSON.stringify({ ...result, status: deadLinkScanner.getStatus() }, null, 2), 'utf8')
+    );
+  }
+
+  const current = deadLinkScanner.getStatus();
+  if (!current.running) {
+    deadLinkScanner.runScan(opts).catch(() => {});
+  }
+  return sendBuffer(
+    req,
+    res,
+    200,
+    'application/json; charset=utf-8',
+    Buffer.from(JSON.stringify({
+      ok: true,
+      started: !current.running,
+      alreadyRunning: current.running,
+      status: deadLinkScanner.getStatus()
+    }, null, 2), 'utf8')
+  );
+}
+
 async function handleDbHealth(req, res) {
   const [tursoHealth, stats] = await Promise.all([
     liveCatalog?.turso?.getHealthSummary ? liveCatalog.turso.getHealthSummary() : { configured: false, connected: false },
@@ -3847,6 +3924,7 @@ async function handleDbHealth(req, res) {
     ok: Boolean(tursoHealth?.connected),
     database: 'turso',
     turso: tursoHealth,
+    deadLinkScanner: deadLinkScanner.getStatusSummary(),
     catalogStats: {
       totalVerified: stats.totalVerified || 0,
       moviesCount: stats.moviesCount || 0,
@@ -3916,6 +3994,10 @@ const server = http.createServer(async (req, res) => {
       await handleVixsrcHls(req, res, parsedUrl.searchParams);
     } else if (rawRel === 'api/db-health') {
       await handleDbHealth(req, res);
+    } else if (rawRel === 'api/dead-link-scanner/status') {
+      await handleDeadLinkScannerStatus(req, res);
+    } else if (rawRel === 'api/dead-link-scanner/run') {
+      await handleDeadLinkScannerRun(req, res, parsedUrl.searchParams);
     } else if (rawRel === 'api/turso-stream') {
       await handleTursoStream(req, res, parsedUrl.searchParams);
     } else if (rawRel === 'api/turso-sync') {
@@ -4005,8 +4087,9 @@ process.on('unhandledRejection', (err) => {
   console.warn('[NOVA Server] Unhandled rejection:', err?.message || err);
 });
 
-server.listen(PORT, () => {
-  console.log(`NOVA PLAY v158 WORKING-SOURCE-FIRST AUTO-STREAM server running at http://localhost:${PORT}/`);
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`NOVA PLAY v158 WORKING-SOURCE-FIRST AUTO-STREAM server running at http://0.0.0.0:${PORT}/`);
+  deadLinkScanner.startScheduler();
   // Built-in 5-min provider health & 30-min auto-upload watchdog while container is awake
   setInterval(() => {
     liveCatalog.refreshProviderHealth().catch(() => {});
