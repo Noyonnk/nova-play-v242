@@ -1,4 +1,4 @@
-import { supabase, fetchAllRows } from './supabase.js?v=v251';
+import { supabase, fetchAllRows } from './supabase.js?v=v252';
 window.__novaAppLoaded = true;
 
 function novaSlugify(text) {

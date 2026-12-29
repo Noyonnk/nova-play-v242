@@ -17,8 +17,8 @@ import {
   encodeVirtualId,
   decodeVirtualId,
   lookupVirtualIdBySlug
-} from './tmdb.js?v=v251';
-import { supabase } from './supabase.js?v=v251';
+} from './tmdb.js?v=v252';
+import { supabase } from './supabase.js?v=v252';
 
 const $ = id => document.getElementById(id);
 const root = $('detailContent');
@@ -421,14 +421,8 @@ async function load() {
             </span>
           </div>
 
-          <!-- Top-Right Player Quick Actions (X-Ray, Quick Audio, Episodes Drawer, Screen Fit/Fill/Zoom, PiP, Screen Lock) -->
+          <!-- Top-Right Player Quick Actions (Quick Audio, Episodes Drawer, Screen Fit/Fill/Zoom, PiP, Screen Lock) -->
           <div id="novaPlayerTopActions" hidden style="z-index: 35;" class="absolute top-2.5 right-2.5 sm:top-3.5 sm:right-4 z-30 flex items-center gap-1 sm:gap-1.5 transition-opacity duration-300">
-            ${castRaw.length ? `
-              <button id="topXrayBtn" type="button" class="flex items-center gap-1 px-2 py-1 rounded-md bg-black/65 hover:bg-[#00A8E1] backdrop-blur-md border border-white/20 text-white text-[10px] sm:text-[11px] font-extrabold transition-all cursor-pointer shadow-lg" title="X-Ray: Cast & Info">
-                <span class="material-symbols-outlined text-[15px]">group</span>
-                <span>X-Ray</span>
-              </button>
-            ` : ''}
             <button id="topQuickAudioBtn" type="button" class="flex items-center gap-1 px-2 py-1 rounded-md bg-black/65 hover:bg-[#E50914] backdrop-blur-md border border-white/20 text-white text-[10px] sm:text-[11px] font-bold transition-all cursor-pointer shadow-lg" title="Audio & Subtitles">
               <span class="material-symbols-outlined text-[15px]">graphic_eq</span>
               <span id="topQuickAudioText" class="max-w-[58px] truncate">Audio</span>
@@ -655,42 +649,6 @@ async function load() {
               <div class="flex flex-col min-h-0 border-l border-white/10 pl-3 sm:pl-4">
                 <div class="text-[11px] font-extrabold uppercase tracking-wider text-white/65 mb-1.5 px-1">Subtitles</div>
                 <div id="ottModalSubsList" class="flex-1 overflow-y-auto overscroll-contain pr-1 flex flex-col gap-1"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Prime Video X-Ray Live Cast & Scene Info Overlay (Powered by Real TMDB Cast) -->
-          <div id="novaXrayOverlay" hidden>
-            <div class="flex items-center justify-between pb-2.5 mb-2.5 border-b border-white/15 shrink-0">
-              <div class="flex items-center gap-2">
-                <span class="px-2 py-0.5 rounded bg-[#00A8E1] text-[#00050D] text-[10px] font-black uppercase tracking-wider">X-Ray</span>
-                <span class="text-xs sm:text-sm font-extrabold text-white truncate">${escapeHTML(title)}</span>
-                <span class="hidden sm:inline text-[11px] text-white/65">${escapeHTML(releaseYear)}${details.vote_average ? ` • ★ ${Number(details.vote_average).toFixed(1)}` : ''}</span>
-              </div>
-              <button id="closeXrayBtn" type="button" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer" aria-label="Close X-Ray">
-                <span class="material-symbols-outlined text-base">close</span>
-              </button>
-            </div>
-            <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3 pr-1">
-              <p class="text-[11px] sm:text-xs text-white/80 leading-relaxed line-clamp-3">${escapeHTML(details.overview || '')}</p>
-              <div>
-                <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-white/60 mb-2">Cast in this Title</div>
-                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                  ${castRaw.slice(0, 8).map(c => {
-                    const photo = IMG.profile(c.profile_path, 'w185');
-                    const actorHref = `/actor/${encodeURIComponent(novaSlugify(c.name || String(c.id)))}`;
-                    return `
-                      <a href="${actorHref}" class="flex items-center gap-2 p-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 no-underline transition-colors min-w-0">
-                        <div class="w-9 h-9 rounded-full overflow-hidden bg-black/50 shrink-0 border border-white/15 flex items-center justify-center">
-                          ${photo ? `<img src="${escapeHTML(photo)}" alt="" loading="lazy" class="w-full h-full object-cover"/>` : `<span class="material-symbols-outlined text-sm text-white/60">person</span>`}
-                        </div>
-                        <div class="min-w-0 flex-1">
-                          <div class="text-[11px] font-bold text-white truncate">${escapeHTML(c.name || '')}</div>
-                          <div class="text-[9.5px] text-white/60 truncate">${escapeHTML(c.character || 'Cast')}</div>
-                        </div>
-                      </a>`;
-                  }).join('')}
-                </div>
               </div>
             </div>
           </div>
@@ -1283,11 +1241,9 @@ async function load() {
   const topBrandEl = $('novaPlayerTopBrand');
   const topTitleEl = $('novaPlayerTopTitle');
   const topActionsEl = $('novaPlayerTopActions');
-  const topXrayBtn = $('topXrayBtn');
   const topQuickAudioBtn = $('topQuickAudioBtn');
   const topQuickAudioText = $('topQuickAudioText');
   const audioSubsModal = $('novaAudioSubsModal');
-  const xrayOverlay = $('novaXrayOverlay');
   const topEpisodesBtn = $('topEpisodesBtn');
   const topAspectBtn = $('topAspectBtn');
   const topAspectLabel = $('topAspectLabel');
@@ -2121,10 +2077,10 @@ async function load() {
     }
     if (playerFrameWrap) playerFrameWrap.classList.remove('nova-cursor-hidden');
     clearTimeout(controlsHideTimer);
-    const anyOverlayOpen = (epDrawerEl && !epDrawerEl.hidden) || (audioSubsModal && !audioSubsModal.hidden) || (xrayOverlay && !xrayOverlay.hidden);
+    const anyOverlayOpen = (epDrawerEl && !epDrawerEl.hidden) || (audioSubsModal && !audioSubsModal.hidden);
     if (videoEl && !videoEl.paused && !anyOverlayOpen && (!barSettingsMenu || barSettingsMenu.hidden) && (!barVolPopup || barVolPopup.hidden)) {
       controlsHideTimer = setTimeout(() => {
-        const stillClosed = (!epDrawerEl || epDrawerEl.hidden) && (!audioSubsModal || audioSubsModal.hidden) && (!xrayOverlay || xrayOverlay.hidden) && (!barSettingsMenu || barSettingsMenu.hidden) && (!barVolPopup || barVolPopup.hidden);
+        const stillClosed = (!epDrawerEl || epDrawerEl.hidden) && (!audioSubsModal || audioSubsModal.hidden) && (!barSettingsMenu || barSettingsMenu.hidden) && (!barVolPopup || barVolPopup.hidden);
         if (videoEl && !videoEl.paused && stillClosed && !isPlayerLocked) {
           customControlBar.classList.add('nova-controls-auto-hidden');
           if (centerTransportEl) centerTransportEl.classList.add('nova-controls-auto-hidden');
@@ -2177,7 +2133,6 @@ async function load() {
       if (barVolPopup) barVolPopup.hidden = true;
       if (epDrawerEl) epDrawerEl.hidden = true;
       if (audioSubsModal) audioSubsModal.hidden = true;
-      if (xrayOverlay) xrayOverlay.hidden = true;
       if (customControlBar) customControlBar.classList.add('nova-controls-auto-hidden');
       if (centerTransportEl) centerTransportEl.classList.add('nova-controls-auto-hidden');
       if (topBrandEl) topBrandEl.style.opacity = '0';
@@ -2600,7 +2555,7 @@ async function load() {
       showControlsTemporarily();
     }, { passive: true });
     playerFrameWrap.addEventListener('mouseleave', () => {
-      const modalsClosed = (!barSettingsMenu || barSettingsMenu.hidden) && (!epDrawerEl || epDrawerEl.hidden) && (!audioSubsModal || audioSubsModal.hidden) && (!xrayOverlay || xrayOverlay.hidden);
+      const modalsClosed = (!barSettingsMenu || barSettingsMenu.hidden) && (!epDrawerEl || epDrawerEl.hidden) && (!audioSubsModal || audioSubsModal.hidden);
       if (videoEl && !videoEl.paused && customControlBar && !customControlBar.hidden && modalsClosed) {
         customControlBar.classList.add('nova-controls-auto-hidden');
         if (centerTransportEl) centerTransportEl.classList.add('nova-controls-auto-hidden');
@@ -2923,7 +2878,6 @@ async function load() {
       if (isPlayerLocked || videoEl.hidden || videoEl.paused || e.button === 2) return;
       if (epDrawerEl && !epDrawerEl.hidden) return;
       if (audioSubsModal && !audioSubsModal.hidden) return;
-      if (xrayOverlay && !xrayOverlay.hidden) return;
       holdStartX = e.clientX;
       holdStartY = e.clientY;
       clearTimeout(hold2xTimer);
@@ -2957,11 +2911,6 @@ async function load() {
       }
       if (audioSubsModal && !audioSubsModal.hidden) {
         audioSubsModal.hidden = true;
-        showControlsTemporarily();
-        return;
-      }
-      if (xrayOverlay && !xrayOverlay.hidden) {
-        xrayOverlay.hidden = true;
         showControlsTemporarily();
         return;
       }
@@ -3264,7 +3213,7 @@ async function load() {
 
     playerFrameWrap.addEventListener('touchstart', (e) => {
       if (isPlayerLocked || videoEl.hidden) return;
-      if (e.target.closest('#novaCustomControlBar, #novaInPlayerEpDrawer, #novaAudioSubsModal, #novaXrayOverlay, #novaPlayerTopActions, button, a')) return;
+      if (e.target.closest('#novaCustomControlBar, #novaInPlayerEpDrawer, #novaAudioSubsModal, #novaPlayerTopActions, button, a')) return;
       if (e.touches.length === 2) {
         swipeMode = null;
         const dx = e.touches[0].clientX - e.touches[1].clientX;
@@ -3462,7 +3411,6 @@ async function load() {
       if (barSettingsMenu) barSettingsMenu.hidden = true;
       if (barVolPopup) barVolPopup.hidden = true;
       if (epDrawerEl) epDrawerEl.hidden = true;
-      if (xrayOverlay) xrayOverlay.hidden = true;
       const opening = audioSubsModal.hidden;
       audioSubsModal.hidden = !opening;
       if (opening) {
@@ -3496,26 +3444,6 @@ async function load() {
       });
     }
 
-    if (topXrayBtn && xrayOverlay) {
-      topXrayBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (barSettingsMenu) barSettingsMenu.hidden = true;
-        if (barVolPopup) barVolPopup.hidden = true;
-        if (epDrawerEl) epDrawerEl.hidden = true;
-        if (audioSubsModal) audioSubsModal.hidden = true;
-        xrayOverlay.hidden = !xrayOverlay.hidden;
-        showControlsTemporarily();
-      });
-    }
-    if ($('closeXrayBtn') && xrayOverlay) {
-      $('closeXrayBtn').addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        xrayOverlay.hidden = true;
-        showControlsTemporarily();
-      });
-    }
     $('settingsNavAudio')?.addEventListener('click', (e) => { e.stopPropagation(); showSettingsSubpage('audio'); });
     $('settingsNavQuality')?.addEventListener('click', (e) => { e.stopPropagation(); showSettingsSubpage('quality'); });
     $('settingsNavSubs')?.addEventListener('click', (e) => { e.stopPropagation(); showSettingsSubpage('subs'); });
@@ -4303,7 +4231,6 @@ async function load() {
     if (topActionsEl) topActionsEl.hidden = false;
     if (centerTransportEl) centerTransportEl.hidden = false;
     if (audioSubsModal) audioSubsModal.hidden = true;
-    if (xrayOverlay) xrayOverlay.hidden = true;
     hideUpNextCard();
     if (skipIntroBtn) skipIntroBtn.hidden = true;
     if (topTitleEl) {
@@ -4771,7 +4698,6 @@ async function load() {
     if (topActionsEl) topActionsEl.hidden = true;
     if (centerTransportEl) centerTransportEl.hidden = true;
     if (audioSubsModal) audioSubsModal.hidden = true;
-    if (xrayOverlay) xrayOverlay.hidden = true;
     if (iframeHost) {
       iframeHost.hidden = true;
       iframeHost.innerHTML = '';
@@ -4874,7 +4800,6 @@ async function load() {
       if (topActionsEl) topActionsEl.hidden = true;
       if (centerTransportEl) centerTransportEl.hidden = true;
       if (audioSubsModal) audioSubsModal.hidden = true;
-      if (xrayOverlay) xrayOverlay.hidden = true;
       if (previewImg) previewImg.hidden = true;
       if (centerOverlay) centerOverlay.hidden = true;
       hidePlayerLoading();

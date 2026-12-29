@@ -786,21 +786,21 @@
     try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   }
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v251').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v252').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-54-turso')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-55-turso')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/app.js?v=v251"></script>
-<script type="module" src="assets/maintenance.js?v=v251"></script>
+<script type="module" src="assets/app.js?v=v252"></script>
+<script type="module" src="assets/maintenance.js?v=v252"></script>
 <script>
   // Self-healing watchdog: if a transient mobile/network drop aborts app.js module load, retry once cleanly
   setTimeout(function() {
     if (!window.__novaAppLoaded) {
       var s = document.createElement('script');
       s.type = 'module';
-      s.src = 'assets/app.js?v=v251&retry=' + Date.now();
+      s.src = 'assets/app.js?v=v252&retry=' + Date.now();
       document.body.appendChild(s);
     }
   }, 4500);
