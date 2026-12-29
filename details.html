@@ -542,7 +542,7 @@
     }
   </style>
 <script>window.NOVA_SAME_ORIGIN_STREAM=true;</script></head>
-<body class="bg-[#141414] text-on-surface antialiased font-body-md selection:bg-primary-container selection:text-white pb-16 md:pb-0">
+<body class="bg-[#141414] text-on-surface antialiased font-body-md selection:bg-primary-container selection:text-white">
 <!-- INSTANT 0ms NETFLIX-STYLE PAGE LOADER (OPTION 1) -->
 <div id="novaPageLoader" style="position:fixed;inset:0;z-index:9998;background:#08080a;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity 0.34s ease,visibility 0.34s ease;">
   <style>
@@ -636,7 +636,7 @@
 </main>
 
 <!-- ==================== CLEAN GLASS FLOATING CAPSULE MOBILE BOTTOM NAVIGATION BAR ==================== -->
-<nav aria-label="Mobile Quick Navigation" class="fixed nova-safe-bottom-nav left-1/2 -translate-x-1/2 w-[90%] max-w-[360px] h-14 z-50 md:hidden border border-white/15 rounded-full p-1.5 flex items-center justify-between">
+<nav aria-label="Mobile Quick Navigation" class="fixed nova-safe-bottom-nav left-1/2 -translate-x-1/2 w-[90%] max-w-[360px] h-14 z-50 md:hidden border border-white/15 rounded-full p-1.5 flex items-center justify-between" hidden style="display:none !important;">
   <a href="./" aria-label="Home" title="Home" class="h-11 px-4 rounded-full text-white/80 hover:text-white flex items-center justify-center transition-colors duration-200 no-underline">
     <span class="material-symbols-outlined text-[24px]">home</span>
   </a>
@@ -700,14 +700,14 @@
 
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v258').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v259').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-61-turso')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-62-turso')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/details.js?v=v258"></script>
-<script type="module" src="assets/maintenance.js?v=v258"></script>
+<script type="module" src="assets/details.js?v=v259"></script>
+<script type="module" src="assets/maintenance.js?v=v259"></script>
 </body>
 </html>
 
