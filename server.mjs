@@ -20,6 +20,17 @@ import { createDeadLinkScanner, extractUrlExpiryEpochSec } from './dead_link_sca
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.dirname(__filename);
 const PORT = Number(process.env.SERVER_PORT || process.env.PORT || process.argv[2] || 8095);
+const CF_SEGMENT_PROXY_URL = String(process.env.CF_SEGMENT_PROXY_URL || '').trim().replace(/\/+$/, '');
+const CF_SEGMENT_PROXY_KEY = String(process.env.CF_SEGMENT_PROXY_KEY || '').trim();
+function isCfEdgeSegmentUrl(u) {
+  return Boolean(CF_SEGMENT_PROXY_URL && String(u || '').startsWith(`${CF_SEGMENT_PROXY_URL}/`));
+}
+function canRouteSegViaCfEdge(absTargetUrl) {
+  if (!CF_SEGMENT_PROXY_URL || !absTargetUrl) return false;
+  // Skip IP-locked/animanga relays that require non-CF upstream relay IPs
+  if (/(limtx454mso\.com|:94\.249\.|nexabloom\.top|megaplay\.buzz|animanga\.fun)/i.test(absTargetUrl)) return false;
+  return true;
+}
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const liveCatalog = createLiveCatalogManager({
   seedPath: path.join(ROOT, 'data', 'verified_catalog.json'),
@@ -497,6 +508,7 @@ function convertM3u8ForProxy(m3u8Text, baseUrl, refererUrl, headersJson = '', pr
   const hdrParam = headersJson ? `&headers=${encodeURIComponent(headersJson)}` : '';
   const segFlag = proxyAllSegments ? '&segs=1' : '';
   const apidParam = audioPid > 0 ? `&apid=${audioPid}` : '';
+  const cfKeyParam = CF_SEGMENT_PROXY_KEY ? `&k=${encodeURIComponent(CF_SEGMENT_PROXY_KEY)}` : '';
   const cleanText = String(m3u8Text || '').replace(/^\uFEFF/, '');
   const rawLines = cleanText.split(/\r?\n/);
   const lines = proxyPath === '/api/hls-proxy'
@@ -540,6 +552,10 @@ function convertM3u8ForProxy(m3u8Text, baseUrl, refererUrl, headersJson = '', pr
             : (isMediaTag || /(\.m3u8(\?|&|%3F|$)|\/playlist\/)/i.test(absTarget))
               ? '/playlist.m3u8'
               : '';
+        if ((isInitMap || isKey) && proxyPath === '/api/hls-proxy' && canRouteSegViaCfEdge(absTarget)) {
+          const isHeaderless = /(?:img\d*\.(?:hscow|fcxmb)\.com|vedge\.cursed\.st|free\.finepulfe\.xyz)\//i.test(absTarget);
+          return `URI="${CF_SEGMENT_PROXY_URL}${suffix}?url=${encTarget}${isHeaderless ? '' : refParam}${isHeaderless ? '' : hdrParam}${cfKeyParam}"`;
+        }
         const tagApid = (!isInitMap && !isKey && !isSubMedia) ? apidParam : '';
         return `URI="${proxyPath}${suffix}?url=${encTarget}${refParam}${hdrParam}${segFlag}${tagApid}"`;
       });
@@ -579,7 +595,11 @@ function convertM3u8ForProxy(m3u8Text, baseUrl, refererUrl, headersJson = '', pr
       const isHeaderlessSegCdn = !looksLikePlaylist && /(?:img\d*\.(?:hscow|fcxmb)\.com|vedge\.cursed\.st|free\.finepulfe\.xyz)\//i.test(absLineUrl);
       const effRefParam = isHeaderlessSegCdn ? '' : refParam;
       const effHdrParam = isHeaderlessSegCdn ? '' : hdrParam;
-      outLines.push(`${proxyPath}${suffix}?url=${encUrl}${effRefParam}${effHdrParam}${segFlag}${apidParam}`);
+      if (!looksLikePlaylist && proxyPath === '/api/hls-proxy' && canRouteSegViaCfEdge(absLineUrl)) {
+        outLines.push(`${CF_SEGMENT_PROXY_URL}${suffix}?url=${encUrl}${effRefParam}${effHdrParam}${apidParam}${cfKeyParam}`);
+      } else {
+        outLines.push(`${proxyPath}${suffix}?url=${encUrl}${effRefParam}${effHdrParam}${segFlag}${apidParam}`);
+      }
     }
   }
 
@@ -2562,7 +2582,9 @@ function extractFirstMediaSegsFromM3u8(rewrittenMediaM3u8) {
 
 function parseProxyOrDirectSegTarget(segUrl, fallbackHdrs = {}, fallbackRef = '') {
   if (!segUrl) return null;
-  if (segUrl.startsWith('/api/hls-proxy/')) {
+  const isLocalProxy = segUrl.startsWith('/api/hls-proxy/');
+  const isCfEdge = isCfEdgeSegmentUrl(segUrl);
+  if (isLocalProxy || isCfEdge) {
     try {
       const u = new URL(segUrl, 'http://localhost');
       const targetUrl = u.searchParams.get('url') || '';
@@ -2574,7 +2596,7 @@ function parseProxyOrDirectSegTarget(segUrl, fallbackHdrs = {}, fallbackRef = ''
         if (p && typeof p === 'object') extraHdrs = p;
       }
       if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) return null;
-      return { targetUrl, refUrl, extraHdrs, cacheable: true };
+      return { targetUrl, refUrl, extraHdrs, cacheable: isLocalProxy };
     } catch {
       return null;
     }
@@ -2901,7 +2923,7 @@ function addAudioPidToRewrittenM3u8(m3u8Text, audioPid) {
       }
       return line.replace(/URI="(\/api\/hls-proxy\/[^"]+)"/gi, (_, u) => `URI="${addAudioPidToProxyUrl(u, audioPid)}"`);
     }
-    if (trim.startsWith('/api/hls-proxy/')) {
+    if (trim.startsWith('/api/hls-proxy/') || isCfEdgeSegmentUrl(trim)) {
       return addAudioPidToProxyUrl(trim, audioPid);
     }
     return line;
@@ -2944,7 +2966,10 @@ function expandMuxedAudioSources(warmedSrc, origLang = '') {
 
   // Multi-PID muxed MPEG-TS stream (e.g. Castle / VidRock img1.fcxmb.com / img1.hscow.com):
   // Split into clean single-PID Hindi, English, and Original (for non-EN/HI titles) streams!
-  if (tracks.length >= 2 && /\/api\/hls-proxy\/(?:seg|playlist\.m3u8)\?/i.test(fullM3u8)) {
+  const hasProxiedTsLines =
+    /\/api\/hls-proxy\/(?:seg|playlist\.m3u8)\?/i.test(fullM3u8) ||
+    (CF_SEGMENT_PROXY_URL && fullM3u8.includes(`${CF_SEGMENT_PROXY_URL}/seg?`));
+  if (tracks.length >= 2 && hasProxiedTsLines) {
     const picks = selectPreferredMuxedAudioTracks(tracks, origLang);
     if (picks.length > 0) {
       return picks.map((pick) => {
@@ -3452,7 +3477,7 @@ async function resolveFastProviderOnServerInner(provider, mediaType, tmdbId, s, 
         if (w720 && w480) {
           const seg720 = Number(w720._seg0Bytes || 0);
           const seg480 = Number(w480._seg0Bytes || 0);
-          const prefer480 = seg720 > 1250000 && seg480 > 0 && seg480 < seg720;
+          const prefer480 = !CF_SEGMENT_PROXY_URL && seg720 > 1250000 && seg480 > 0 && seg480 < seg720;
           const isHeaderless = /img\d*\.(?:hscow|fcxmb)\.com\//i.test(st.url) && /img\d*\.(?:hscow|fcxmb)\.com\//i.test(st.altUrl480);
           const cleanHdrs = isHeaderless ? {} : sanitizeServerHeaders(st.headers || {});
           const hdrsJson = Object.keys(cleanHdrs).length ? JSON.stringify(cleanHdrs) : '';
@@ -3973,7 +3998,7 @@ async function resolveFastStreamOnServer({
         const tursoHiSeg0 = Number(tursoHiSrc?.seg0Bytes || 0);
         const tursoHasFastHindi = Boolean(
           effOrigLang === 'hi' ||
-          (tursoHiSrc && !(tursoHiSeg0 > 1500000))
+          (tursoHiSrc && (CF_SEGMENT_PROXY_URL || !(tursoHiSeg0 > 1500000)))
         );
 
         if (!tursoHasFastHindi && !hindiHitPromise) {
@@ -3981,7 +4006,7 @@ async function resolveFastStreamOnServer({
         }
 
         if (!tursoHasFastHindi && hindiHitPromise) {
-          const remainingMs = Math.max(2500, 8500 - (Date.now() - t0));
+          const remainingMs = Math.max(3000, 10500 - (Date.now() - t0));
           let hindiBundle = null;
           try {
             hindiBundle = await new Promise((resolve) => {
@@ -4488,6 +4513,11 @@ async function handleDbHealth(req, res) {
   const body = JSON.stringify({
     ok: Boolean(tursoHealth?.connected),
     database: 'turso',
+    edgeProxy: {
+      enabled: Boolean(CF_SEGMENT_PROXY_URL),
+      url: CF_SEGMENT_PROXY_URL || null,
+      protected: Boolean(CF_SEGMENT_PROXY_KEY)
+    },
     turso: tursoHealth,
     deadLinkScanner: deadLinkScanner.getStatusSummary(),
     catalogStats: {
