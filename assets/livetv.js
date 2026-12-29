@@ -1,4 +1,4 @@
-import { supabase } from './supabase.js?v=v260';
+import { supabase } from './supabase.js?v=v261';
 
 const $ = (id) => document.getElementById(id);
 

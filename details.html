@@ -752,14 +752,14 @@
 
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v260').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v261').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
     caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-63-turso')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/details.js?v=v260"></script>
-<script type="module" src="assets/maintenance.js?v=v260"></script>
+<script type="module" src="assets/details.js?v=v261"></script>
+<script type="module" src="assets/maintenance.js?v=v261"></script>
 </body>
 </html>
 

@@ -648,12 +648,12 @@ const SERVER_HLS_RELAYS = [
 
 const hlsManifestCache = new Map(); // key -> { ts, raw, gz }
 const HLS_MANIFEST_CACHE_TTL = 90 * 1000;
-const HLS_MANIFEST_CACHE_MAX = 80;
+const HLS_MANIFEST_CACHE_MAX = 35;
 
 const hlsSegMemCache = new Map(); // targetUrl -> { ts, buf, ct }
-const HLS_SEG_CACHE_TTL = 120 * 1000;
-const HLS_SEG_CACHE_MAX = 24;
-const HLS_SEG_MAX_BYTES = 2621440; // 2.5 MB max per cached segment
+const HLS_SEG_CACHE_TTL = 60 * 1000;
+const HLS_SEG_CACHE_MAX = 8;
+const HLS_SEG_MAX_BYTES = 1258291; // ~1.2 MB max per cached segment (keeps total seg RAM < 10 MB)
 
 function getHlsSegCache(targetUrl) {
   if (!targetUrl) return null;
@@ -2145,8 +2145,8 @@ const fastStreamCache = new Map(); // titleKey -> { ts, bundle, backups, hint }
 const fastStreamInFlight = new Map(); // titleKey -> Promise<{ bundle, backups, hint }>
 const segPrefetchInFlight = new Set(); // targetUrl
 const FAST_STREAM_CACHE_TTL = 6 * 60 * 1000;
-const FAST_STREAM_CACHE_MAX = 45;
-const FAST_PREWARM_MAX_CONCURRENT = 3;
+const FAST_STREAM_CACHE_MAX = 25;
+const FAST_PREWARM_MAX_CONCURRENT = 1;
 let activePrewarms = 0;
 
 function formatServerSubLabel(rawLang) {
@@ -2814,7 +2814,7 @@ function finalizeProviderHlsSources(warmedList, origLang = '', maxSources = 4) {
 
 async function probeDirectMp4SourceForFastStream(rawUrl, headers = {}, metaFields = {}, timeoutMs = 4500) {
   const u = String(rawUrl || '').trim();
-  if (!u || /\.mkv(\?|$)/i.test(u)) throw new Error('Skip unsupported direct container');
+  if (!u || /\.(mkv|zip|rar|7z|mpd)(\?|$)/i.test(u)) throw new Error('Skip unsupported direct container');
   const cleanHdrs = sanitizeServerHeaders(headers);
   const ref = cleanHdrs.Referer || cleanHdrs.referer || '';
   let origin = '';
@@ -2824,12 +2824,75 @@ async function probeDirectMp4SourceForFastStream(rawUrl, headers = {}, metaField
   try {
     const resp = await fetch(u, {
       method: 'GET',
-      headers: { ...buildUpstreamHeaders(ref, origin, cleanHdrs, 'bytes=0-1023') },
+      headers: { ...buildUpstreamHeaders(ref, origin, cleanHdrs, 'bytes=0-127') },
       redirect: 'follow',
       signal: controller.signal
     });
-    try { await resp.body?.cancel(); } catch {}
-    if (!resp.ok && resp.status !== 206) throw new Error(`MP4 HTTP ${resp.status}`);
+    if (!resp.ok && resp.status !== 206) {
+      try { await resp.body?.cancel(); } catch {}
+      throw new Error(`MP4 HTTP ${resp.status}`);
+    }
+    const ct = String(resp.headers.get('content-type') || '').toLowerCase();
+    const cd = String(resp.headers.get('content-disposition') || '').toLowerCase();
+    if (
+      /\.(mkv|zip|rar|7z|avi|mpd)\b/i.test(cd) ||
+      ct.includes('matroska') ||
+      ct.includes('zip') ||
+      ct.includes('rar') ||
+      ct.includes('7z') ||
+      ct.includes('text/html') ||
+      ct.includes('application/json')
+    ) {
+      try { await resp.body?.cancel(); } catch {}
+      throw new Error(`Unsupported direct payload (${ct || cd})`);
+    }
+    // Read first 128 bytes to verify real MP4/WebM magic bytes (blocks pixeldrain MKV/ZIP archives!)
+    let head = Buffer.alloc(0);
+    const reader = resp.body?.getReader ? resp.body.getReader() : null;
+    if (reader) {
+      const parts = [];
+      let total = 0;
+      try {
+        while (total < 128) {
+          const { done, value } = await reader.read();
+          if (done || !value) break;
+          parts.push(Buffer.from(value));
+          total += value.byteLength || value.length || 0;
+        }
+      } catch {} finally {
+        try { await reader.cancel(); } catch {}
+      }
+      head = Buffer.concat(parts).subarray(0, 128);
+    } else {
+      try { await resp.body?.cancel(); } catch {}
+    }
+    if (head.length < 12) throw new Error('Empty direct payload');
+    // Reject ZIP (PK..), RAR (Rar!), 7z, GZIP
+    if (
+      (head[0] === 0x50 && head[1] === 0x4b && (head[2] === 0x03 || head[2] === 0x05)) ||
+      head.subarray(0, 4).toString('ascii') === 'Rar!' ||
+      (head[0] === 0x37 && head[1] === 0x7a && head[2] === 0xbc && head[3] === 0xaf) ||
+      (head[0] === 0x1f && head[1] === 0x8b)
+    ) {
+      throw new Error('Archive file (ZIP/RAR/7Z) rejected');
+    }
+    const headAscii = head.toString('latin1').toLowerCase();
+    if (headAscii.includes('<!doctype') || headAscii.includes('<html')) {
+      throw new Error('HTML error page rejected');
+    }
+    // EBML header (0x1A 0x45 0xDF 0xA3): allow WebM ONLY, reject MKV/Matroska
+    const isEbml = head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3;
+    if (isEbml) {
+      if (!headAscii.includes('webm') || headAscii.includes('matroska')) {
+        throw new Error('Matroska MKV container rejected');
+      }
+    } else {
+      const box = head.subarray(4, 8).toString('ascii');
+      const isMp4Box = box === 'ftyp' || box === 'styp' || box === 'moov' || box === 'moof' || box === 'mdat' || box === 'wide';
+      if (!isMp4Box) {
+        throw new Error(`Non-MP4 container header (${box.replace(/[^\x20-\x7e]/g, '?')})`);
+      }
+    }
   } finally {
     clearTimeout(timer);
   }
@@ -3269,42 +3332,57 @@ async function resolveFastProviderOnServerInner(provider, mediaType, tmdbId, s, 
     if (!row || !Array.isArray(row.streams) || !row.streams.length) {
       throw new Error('Turso imported stream not found');
     }
-    const playableCandidates = row.streams
+    const rawFiltered = row.streams
       .filter((st) => {
         if (!st || !st.url || !/^https?:\/\//i.test(st.url)) return false;
         if (st.isEmbed || st.format === 'embed') return false;
         if (/\.(mkv|mpd|zip|rar|7z)(\?|"|$|%22)/i.test(st.url)) return false;
         if (/aoneroom\.com\/other\/|b164fbfb4347792950bdfbfb563d39d9|80da52722ee7de7a4303290af6783424|index_preview|01_erotic/i.test(st.url)) return false;
         return true;
-      })
-      .slice(0, 4);
+      });
+    // Put reliable HLS streams ahead of direct pixeldrain/4khdhub downloads (99% of pixeldrain links are MKV/ZIP)
+    const playableCandidates = [
+      ...rawFiltered.filter(st => !(st.provider === '4khdhub' || /pixeldrain\.(dev|com)\/api\/file\//i.test(st.url))),
+      ...rawFiltered.filter(st => st.provider === '4khdhub' || /pixeldrain\.(dev|com)\/api\/file\//i.test(st.url))
+    ].slice(0, 5);
     if (!playableCandidates.length) {
       throw new Error('Turso imported stream has no direct HLS/MP4 URLs');
     }
-    const settled = await Promise.allSettled(
-      playableCandidates.map((st, idx) => {
-        const hdrs = (st.headers && typeof st.headers === 'object' && Object.keys(st.headers).length)
-          ? st.headers
-          : (row.headers || {});
-        const rawLang = st.language || st.audio || (st.isHindi ? 'Hindi' : (idx === 0 && row.has_hindi ? 'Hindi' : 'Original'));
-        const normLang = normalizeServerTrackLang(rawLang, origLang, 'Original');
-        const label = st.label || (st.provider ? `${normLang} (${st.provider})` : normLang);
-        const isDirectMp4 = st.format === 'mp4' || st.type === 'mp4' || /\.(mp4|webm)(\?|$)/i.test(st.url);
-        return isDirectMp4
-          ? probeDirectMp4SourceForFastStream(st.url, hdrs, {
+    // Probe sequentially (stopping as soon as we have 1-2 verified live streams) to stay ultra-fast & low-RAM on Bot-Keep
+    const rawWarmed = [];
+    for (let idx = 0; idx < playableCandidates.length; idx++) {
+      const st = playableCandidates[idx];
+      const hdrs = (st.headers && typeof st.headers === 'object' && Object.keys(st.headers).length)
+        ? st.headers
+        : (row.headers || {});
+      const rawLang = st.language || st.audio || (st.isHindi ? 'Hindi' : (idx === 0 && row.has_hindi ? 'Hindi' : 'Original'));
+      const normLang = normalizeServerTrackLang(rawLang, origLang, 'Original');
+      const label = st.label || (st.provider ? `${normLang} (${st.provider})` : normLang);
+      const isDirectMp4 = st.format === 'mp4' || st.type === 'mp4' || /\.(mp4|webm)(\?|$)/i.test(st.url) || /pixeldrain\.(dev|com)\/api\/file\//i.test(st.url);
+      try {
+        const warmed = isDirectMp4
+          ? await probeDirectMp4SourceForFastStream(st.url, hdrs, {
               quality: st.quality || row.primary_quality || '1080p HD',
               language: normLang,
               label
             }, 5000)
-          : warmHlsSourceForFastStream(st.url, hdrs, {
+          : await warmHlsSourceForFastStream(st.url, hdrs, {
               quality: st.quality || row.primary_quality || '1080p HD',
               language: normLang,
               label,
               proxyAllSegments: true
-            }, 6000);
-      })
-    );
-    const rawWarmed = settled.filter(r => r.status === 'fulfilled' && r.value?.url).map(r => r.value);
+            }, 7500);
+        if (warmed?.url) {
+          rawWarmed.push(warmed);
+          // Once we have a live Hindi track (or 2 live tracks, or 1 live track and no extra Hindi candidates left), return immediately!
+          const gotHindi = rawWarmed.some(w => /hindi|\bhi\b/i.test(`${w.language} ${w.label}`));
+          const remainingHasHindi = playableCandidates.slice(idx + 1).some(c => c.isHindi || /hindi|\bhi\b/i.test(`${c.language || ''} ${c.label || ''}`));
+          if (rawWarmed.length >= 2 || (rawWarmed.length >= 1 && (gotHindi || !remainingHasHindi))) {
+            break;
+          }
+        }
+      } catch {}
+    }
     const sources = finalizeProviderHlsSources(rawWarmed, origLang, 4);
     if (!sources.length) {
       throw new Error('Turso imported stream token expired or region-fenced on server');
@@ -3468,7 +3546,23 @@ async function resolveFastStreamOnServer({
               throw err;
             });
 
-    const tursoTask = liveCatalog?.turso?.configured ? launchProv('turso', false) : null;
+    // TURSO-FIRST SEQUENTIAL GATE:
+    // If this title has a verified live stream in Turso (NOVA PRIME), serve it immediately
+    // WITHOUT launching 10 parallel fallback providers / V8 sandboxes (prevents Bot-Keep RAM OOM & cuts load time to <1s!).
+    if (liveCatalog?.turso?.configured) {
+      const tursoWinner = await launchProv('turso', false).catch(() => null);
+      if (tursoWinner?.sources?.length) {
+        putFastStreamCache(key, {
+          ts: Date.now(),
+          bundle: tursoWinner,
+          backups: [],
+          hint,
+          failedProviders
+        });
+        return { bundle: tursoWinner, backups: [], hint, failedProviders };
+      }
+    }
+
     const vegaTask = launchProv('vegaplay', skipVega);
     const vidrockTask = launchProv('vidrock', skipVidrock);
     const eagerCastle = !skipCastle;
@@ -3482,7 +3576,6 @@ async function resolveFastStreamOnServer({
     const animesaltTask = !skipAnimeSalt ? launchProv('animesalt', false) : null;
 
     [
-      ...(tursoTask ? [tursoTask] : []),
       vegaTask, vidrockTask, deltaTask, gamaTask, betaTask, lamdaTask,
       ...(castleTask ? [castleTask] : []),
       ...(animeTask ? [animeTask] : []),
@@ -3491,7 +3584,6 @@ async function resolveFastStreamOnServer({
     ].forEach(p => p.catch(() => {}));
 
     const fastHlsRace = Promise.any([
-      ...(tursoTask ? [tursoTask] : []),
       vidrockTask,
       betaTask,
       lamdaTask,
@@ -3507,11 +3599,6 @@ async function resolveFastStreamOnServer({
     });
 
     let winner = null;
-    if (tursoTask) {
-      try {
-        winner = await tursoTask;
-      } catch {}
-    }
 
     if (!winner && isAnime && (animeTask || anikageTask || animesaltTask)) {
       const animeHindiPool = [];
@@ -3555,7 +3642,7 @@ async function resolveFastStreamOnServer({
           ]);
         } catch {}
       }
-    } else {
+    } else if (!winner) {
       const legacyHindiUp = !skipDelta || !skipGama;
       const catalogSaysNoHindi = Boolean(hint?.found && !hint.hasHindi && effOrigLang !== 'hi');
       // Always give healthy VegaPlay / VidRock / Castle a chance even if older catalog entry had hasHindi:false!

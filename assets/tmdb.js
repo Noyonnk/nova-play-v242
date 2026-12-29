@@ -803,16 +803,23 @@ async function resolveSingleDirectProvider(provider, mediaType, tmdbId, s = 1, e
     if (!rawRes.ok) throw new Error(`Turso stream HTTP ${rawRes.status}`);
     const rawData = await rawRes.json();
     const list = Array.isArray(rawData?.streams) ? rawData.streams : [];
-    const playable = list.filter(st => st?.url && /^https?:\/\//i.test(st.url) && !st.isEmbed && st.format !== 'embed' && !/\.(mkv|mpd)(\?|$)/i.test(st.url));
+    const playable = list.filter(st => {
+      const u = String(st?.url || '').trim();
+      if (!u || !/^https?:\/\//i.test(u) || st.isEmbed || st.format === 'embed') return false;
+      if (/\.(mkv|mpd|zip|rar|7z)(\?|$)/i.test(u)) return false;
+      if (st.provider === '4khdhub' || /pixeldrain\.(dev|com)\/api\/file\//i.test(u)) return false;
+      return true;
+    });
     if (!playable.length) throw new Error('Turso stream empty');
     const sources = playable.slice(0, 5).map((st, idx) => {
       const isDirectMp4 = st.format === 'mp4' || st.type === 'mp4' || /\.(mp4|webm)(\?|$)/i.test(st.url);
       const desc = buildCandidateDescriptor(st.url, st.headers || {}, isDirectMp4 ? 'mp4' : 'hls');
       if (!desc) return null;
-      // Allow browser to test direct CDN URL too if server proxy was geo-fenced
-      if (desc.isHls && !desc.candidates.includes(st.url)) {
+      // Avoid raw browser XHR to known no-CORS / referer-locked CDNs (always use /api/hls-proxy for them)
+      const isNoCorsHost = /streamrip\.fun|fcxmb\.com|hscow\.com|cursed\.st|ngcloud\.app|zephyrine\.top/i.test(st.url);
+      if (desc.isHls && !isNoCorsHost && !desc.candidates.includes(st.url)) {
         desc.candidates = [...desc.candidates, st.url];
-      } else if (!desc.isHls) {
+      } else if (!desc.isHls && !isNoCorsHost) {
         desc.candidates = [st.url, ...desc.candidates.filter(u => u !== st.url)];
       }
       const normLang = normalizeTrackLanguage(st.language || st.audio || (st.isHindi ? 'Hindi' : ''), origLang, idx === 0 && rawData.has_hindi ? 'Hindi' : 'Original');

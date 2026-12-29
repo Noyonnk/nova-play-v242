@@ -17,8 +17,8 @@ import {
   encodeVirtualId,
   decodeVirtualId,
   lookupVirtualIdBySlug
-} from './tmdb.js?v=v260';
-import { supabase } from './supabase.js?v=v260';
+} from './tmdb.js?v=v261';
+import { supabase } from './supabase.js?v=v261';
 
 const $ = id => document.getElementById(id);
 const root = $('detailContent');

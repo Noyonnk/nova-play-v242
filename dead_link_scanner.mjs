@@ -130,12 +130,36 @@ export async function checkStreamUrlAlive(url, headers = {}, timeoutMs = 7000) {
     }
 
     const ct = String(res.headers.get('content-type') || '').toLowerCase();
+    const cd = String(res.headers.get('content-disposition') || '').toLowerCase();
+    if (/\.(mkv|zip|rar|7z|mpd)\b/i.test(cd) || ct.includes('matroska') || ct.includes('zip') || ct.includes('rar')) {
+      try { await res.body?.cancel?.(); } catch {}
+      return { alive: false, status: res.status, reason: 'unsupported_mkv_or_archive' };
+    }
+
     const chunk = await readHeadChunk(res, 4096);
     const headText = chunk.toString('utf8');
     const trimmedText = headText.replace(/^\uFEFF/, '').trimStart();
 
     if (ct.includes('text/html') || HTML_ERROR_RE.test(trimmedText.slice(0, 600))) {
       return { alive: false, status: res.status, reason: 'html_or_blocked' };
+    }
+
+    // Reject ZIP/RAR/7z archives & Matroska MKV files (e.g. Pixeldrain 4KHDHub downloads)
+    if (chunk.length >= 4) {
+      if (
+        (chunk[0] === 0x50 && chunk[1] === 0x4b && (chunk[2] === 0x03 || chunk[2] === 0x05)) ||
+        chunk.subarray(0, 4).toString('ascii') === 'Rar!' ||
+        (chunk[0] === 0x37 && chunk[1] === 0x7a && chunk[2] === 0xbc && chunk[3] === 0xaf)
+      ) {
+        return { alive: false, status: res.status, reason: 'archive_zip_rar' };
+      }
+      if (chunk[0] === 0x1a && chunk[1] === 0x45 && chunk[2] === 0xdf && chunk[3] === 0xa3) {
+        const hdrLower = chunk.subarray(0, 96).toString('latin1').toLowerCase();
+        if (!hdrLower.includes('webm') || hdrLower.includes('matroska')) {
+          return { alive: false, status: res.status, reason: 'unsupported_mkv_container' };
+        }
+        return { alive: true, status: res.status, format: 'mp4' };
+      }
     }
 
     const expectsM3u8 = /\.m3u8(\?|$)/i.test(target) || ct.includes('mpegurl');
@@ -154,8 +178,7 @@ export async function checkStreamUrlAlive(url, headers = {}, timeoutMs = 7000) {
       const box = chunk.subarray(4, 8).toString('ascii');
       const isMp4Box = box === 'ftyp' || box === 'styp' || box === 'moof' || box === 'moov' || box === 'mdat' || box === 'wide';
       const isTs = chunk[0] === 0x47;
-      const isVideoCt = ct.includes('video/') || ct.includes('octet-stream') || ct.includes('binary');
-      if (isMp4Box || isTs || isVideoCt) {
+      if (isMp4Box || isTs) {
         return { alive: true, status: res.status, format: isTs ? 'hls' : 'mp4' };
       }
     }
@@ -164,7 +187,7 @@ export async function checkStreamUrlAlive(url, headers = {}, timeoutMs = 7000) {
       return { alive: false, status: res.status, reason: 'tiny_text_response' };
     }
 
-    return { alive: chunk.length > 0, status: res.status, reason: chunk.length > 0 ? 'ok' : 'empty_body' };
+    return { alive: false, status: res.status, reason: 'unrecognized_media_header' };
   } catch (err) {
     const msg = err?.name === 'AbortError' ? 'timeout' : (err?.message || 'network_error');
     return { alive: false, reason: String(msg).slice(0, 80) };
@@ -185,7 +208,7 @@ export function createDeadLinkScanner({
   const enabled = process.env.DEAD_LINK_SCAN_ENABLED !== '0';
   const intervalMinutes = Math.max(10, Number(process.env.DEAD_LINK_SCAN_INTERVAL_MIN || 30) || 30);
   const defaultBatch = Math.max(10, Math.min(300, Number(process.env.DEAD_LINK_SCAN_BATCH || 120) || 120));
-  const concurrency = Math.max(1, Math.min(4, Number(process.env.DEAD_LINK_SCAN_CONCURRENCY || 3) || 3));
+  const concurrency = Math.max(1, Math.min(3, Number(process.env.DEAD_LINK_SCAN_CONCURRENCY || 2) || 2));
 
   const state = {
     enabled: Boolean(enabled && turso?.configured),
@@ -314,7 +337,7 @@ export function createDeadLinkScanner({
       if (r.status === 'fulfilled') ingestResult(tasks[idx].name, r.value);
     });
 
-    if (!collected.length && typeof resolveHindiMultiAudioStream === 'function') {
+    if (!collected.length && process.env.DEAD_LINK_SCAN_USE_VEGA === '1' && typeof resolveHindiMultiAudioStream === 'function') {
       try {
         const vp = await resolveHindiMultiAudioStream({ mediaType, tmdbId, season, episode, title, timeoutMs: 7000 });
         ingestResult('vegaplay', vp);
