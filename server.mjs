@@ -13,7 +13,8 @@ import {
   resolveVidRockStream,
   resolveCastleStream,
   resolveAniKageStream,
-  resolveAnimeSaltStream
+  resolveAnimeSaltStream,
+  resolveDesiHindiStream
 } from './backup_hub.mjs';
 import { createDeadLinkScanner, extractUrlExpiryEpochSec } from './dead_link_scanner.mjs';
 
@@ -27,8 +28,9 @@ function isCfEdgeSegmentUrl(u) {
 }
 function canRouteSegViaCfEdge(absTargetUrl) {
   if (!CF_SEGMENT_PROXY_URL || !absTargetUrl) return false;
-  // Skip IP-locked/animanga relays that require non-CF upstream relay IPs
-  if (/(limtx454mso\.com|:94\.249\.|nexabloom\.top|megaplay\.buzz|animanga\.fun)/i.test(absTargetUrl)) return false;
+  // Skip IP-locked/animanga relays and manifest/audio hosts that block CF Worker IPs
+  // (Heavy NetMirror freecdn*.top video segments and DesiHindi vmptp.online streams STILL route via CF Edge!)
+  if (/(limtx454mso\.com|:94\.249\.|nexabloom\.top|megaplay\.buzz|animanga\.fun|tv\.imgcdn\.kim|makhi25\.top|vmpx\.online|dramiyos-cdn\.com)/i.test(absTargetUrl)) return false;
   return true;
 }
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -2896,6 +2898,9 @@ async function warmHlsSourceForFastStream(rawUrl, headers = {}, metaFields = {},
     if (!rawM3u8.includes('#EXTM3U') || !/#EXT-X-STREAM-INF|#EXTINF|#EXT-X-MAP/i.test(rawM3u8)) {
       throw new Error('Upstream payload was not a valid M3U8 manifest');
     }
+    if (/\/files\/220884\/|in=unknown::su::t/i.test(rawM3u8)) {
+      throw new Error('NetMirror OTP decoy placeholder rejected');
+    }
     const usedRelay = isAnimangaRelayUrl || /^https?:\/\/(megacloud|upcloud)\.animanga\.fun\//i.test(up.finalUri || '');
     const effRef = usedRelay ? '' : (ref || up.finalUri);
     const effHdrs = usedRelay ? '' : hdrsJson;
@@ -3694,6 +3699,42 @@ async function resolveFastProviderOnServerInner(provider, mediaType, tmdbId, s, 
     };
   }
 
+  if (provider === 'desihindi') {
+    if (mediaType !== 'movie') throw new Error('DesiHindi movie-only');
+    const data = await resolveDesiHindiStream({
+      mediaType,
+      tmdbId,
+      title: meta.title || '',
+      year: meta.year || '',
+      origLang,
+      timeoutMs: 7500
+    });
+    if (!data?.ok || !Array.isArray(data.sources) || !data.sources.length) {
+      throw new Error('DesiHindi empty');
+    }
+    const settled = await Promise.allSettled(
+      data.sources.slice(0, 2).map(st =>
+        warmHlsSourceForFastStream(st.url, st.headers || {}, {
+          quality: st.quality || '1080p/720p',
+          language: 'Hindi',
+          label: 'Hindi (Desi)',
+          proxyAllSegments: true
+        }, 6500)
+      )
+    );
+    const rawWarmed = settled.filter(r => r.status === 'fulfilled' && r.value?.url).map(r => r.value);
+    const sources = finalizeProviderHlsSources(rawWarmed, origLang, 2);
+    if (!sources.length) throw new Error('DesiHindi manifest check failed');
+    return {
+      provider: 'desihindi',
+      providerLabel: 'NOVA DesiHindi HD',
+      hasHindi: true,
+      hasEnglish: false,
+      sources,
+      subtitles: []
+    };
+  }
+
   if (provider === 'turso') {
     if (!liveCatalog?.turso?.configured) {
       throw new Error('Turso not configured');
@@ -3977,7 +4018,8 @@ async function resolveFastStreamOnServer({
       };
 
       const createHindiHitPromise = () => {
-        if (skipVidrock && skipCastle) return null;
+        const allowDesi = mType === 'movie';
+        if (skipVidrock && skipCastle && !allowDesi) return null;
         const hindiMeta = { ...meta, hindiOnly: true };
         const launchHindiOnly = (prov) =>
           resolveFastProviderOnServer(prov, mType, idNum, seasonNum, epNum, hindiMeta)
@@ -3989,22 +4031,23 @@ async function resolveFastStreamOnServer({
             });
         const vrTask = !skipVidrock ? launchHindiOnly('vidrock') : null;
         const caTask = !skipCastle ? launchHindiOnly('castle') : null;
+        const dhTask = allowDesi ? launchHindiOnly('desihindi') : null;
         if (vrTask) vrTask.catch(() => {});
         if (caTask) caTask.catch(() => {});
-        if (!vrTask && !caTask) return null;
-        if (vrTask && !caTask) return vrTask;
-        if (caTask && !vrTask) return caTask;
+        if (dhTask) dhTask.catch(() => {});
+        const active = [
+          ...(vrTask ? [vrTask.then(b => ({ prov: 'vidrock', b }))] : []),
+          ...(caTask ? [caTask.then(b => ({ prov: 'castle', b }))] : []),
+          ...(dhTask ? [dhTask.then(b => ({ prov: 'desihindi', b }))] : [])
+        ];
+        if (!active.length) return null;
 
-        // Smart race: return immediately if winner is Castle OR fast (seg0 <= 1.25 MB).
-        // If VidRock wins first with a heavy >1.25 MB TS (like Harry Potter 6.8 MB), wait up to 2.5s
-        // for Castle's adaptive 480p+720p stream (~553 KB seg0) so playback starts 10x faster!
+        // Smart race: return immediately if winner is Castle/DesiHindi OR fast (seg0 <= 1.25 MB).
+        // If VidRock wins first with a heavy >1.25 MB TS, wait up to 2.5s for Castle if running.
         const smartRace = (async () => {
-          const first = await Promise.any([
-            vrTask.then(b => ({ prov: 'vidrock', b })),
-            caTask.then(b => ({ prov: 'castle', b }))
-          ]);
+          const first = await Promise.any(active);
           const firstSeg0 = getBundleHindiSeg0(first.b);
-          if (first.prov === 'castle' || (firstSeg0 > 0 && firstSeg0 <= 1250000)) {
+          if (first.prov !== 'vidrock' || !caTask || (firstSeg0 > 0 && firstSeg0 <= 1250000)) {
             return first.b;
           }
           const caResult = await Promise.race([
@@ -4133,10 +4176,12 @@ async function resolveFastStreamOnServer({
     const animeTask = !skipAnime ? launchProv('anime', false) : null;
     const anikageTask = !skipAniKage ? launchProv('anikage', false) : null;
     const animesaltTask = !skipAnimeSalt ? launchProv('animesalt', false) : null;
+    const desihindiTask = (mType === 'movie' && !isAnime) ? launchProv('desihindi', false) : null;
 
     [
       vegaTask, vidrockTask, deltaTask, gamaTask, betaTask, lamdaTask,
       ...(castleTask ? [castleTask] : []),
+      ...(desihindiTask ? [desihindiTask] : []),
       ...(animeTask ? [animeTask] : []),
       ...(anikageTask ? [anikageTask] : []),
       ...(animesaltTask ? [animesaltTask] : [])
@@ -4147,6 +4192,7 @@ async function resolveFastStreamOnServer({
       betaTask,
       lamdaTask,
       ...(castleTask ? [castleTask] : []),
+      ...(desihindiTask ? [desihindiTask] : []),
       ...(animeTask ? [animeTask] : []),
       ...(anikageTask ? [anikageTask] : [])
     ]);
@@ -4204,14 +4250,15 @@ async function resolveFastStreamOnServer({
     } else if (!winner) {
       const legacyHindiUp = !skipDelta || !skipGama;
       const catalogSaysNoHindi = Boolean(hint?.found && !hint.hasHindi && effOrigLang !== 'hi');
-      // Always give healthy VegaPlay / VidRock / Castle a chance even if older catalog entry had hasHindi:false!
-      const shouldWaitForHindi = !skipVega || !skipVidrock || Boolean(castleTask) || (legacyHindiUp && !catalogSaysNoHindi);
+      // Always give healthy VegaPlay / VidRock / Castle / DesiHindi a chance even if older catalog entry had hasHindi:false!
+      const shouldWaitForHindi = !skipVega || !skipVidrock || Boolean(castleTask) || Boolean(desihindiTask) || (legacyHindiUp && !catalogSaysNoHindi);
 
       if (shouldWaitForHindi) {
         const hindiRace = Promise.any([
           onlyIfHindi(vegaTask),
           onlyIfHindi(vidrockTask),
           ...(castleTask ? [onlyIfHindi(castleTask)] : []),
+          ...(desihindiTask ? [onlyIfHindi(desihindiTask)] : []),
           onlyIfHindi(deltaTask),
           onlyIfHindi(gamaTask)
         ]);
@@ -4245,6 +4292,7 @@ async function resolveFastStreamOnServer({
           betaTask,
           lamdaTask,
           ...(castleTask ? [castleTask] : []),
+          ...(desihindiTask ? [desihindiTask] : []),
           deltaTask,
           ...(animeTask ? [animeTask] : []),
           ...(anikageTask ? [anikageTask] : []),
@@ -4403,7 +4451,7 @@ async function handleHindiStream(req, res, searchParams) {
 
 async function handleBackupStream(req, res, searchParams) {
   const provider = String(searchParams.get('provider') || 'vidrock').toLowerCase().trim();
-  if (!['turso', 'vidrock', 'castle', 'anikage', 'animesalt'].includes(provider)) {
+  if (!['turso', 'vidrock', 'castle', 'desihindi', 'anikage', 'animesalt'].includes(provider)) {
     return sendBuffer(req, res, 400, 'application/json; charset=utf-8', Buffer.from('{"ok":false,"error":"Unsupported backup provider"}'));
   }
   const mediaType = searchParams.get('type') === 'tv' ? 'tv' : 'movie';
@@ -4519,6 +4567,7 @@ const deadLinkScanner = createDeadLinkScanner({
   resolveAniKageStream,
   resolveAnimeSaltStream,
   resolveHindiMultiAudioStream,
+  resolveDesiHindiStream,
   onStreamUpdated: (mediaType, tmdbId, season, episode) => {
     const mType = mediaType === 'tv' ? 'tv' : 'movie';
     const idNum = Number(tmdbId || 0);

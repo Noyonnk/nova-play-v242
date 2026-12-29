@@ -257,6 +257,7 @@ export function createDeadLinkScanner({
   resolveAniKageStream,
   resolveAnimeSaltStream,
   resolveHindiMultiAudioStream,
+  resolveDesiHindiStream,
   onStreamUpdated = null
 } = {}) {
   const enabled = process.env.DEAD_LINK_SCAN_ENABLED !== '0';
@@ -401,6 +402,19 @@ export function createDeadLinkScanner({
     settled.forEach((r, idx) => {
       if (r.status === 'fulfilled') ingestResult(tasks[idx].name, r.value);
     });
+
+    const hasHindiYet = collected.some(s => s.isHindi);
+    if (
+      mediaType === 'movie' &&
+      !hasHindiYet &&
+      (origLang === 'hi' || Boolean(row.has_hindi) || !collected.length) &&
+      typeof resolveDesiHindiStream === 'function'
+    ) {
+      try {
+        const dh = await resolveDesiHindiStream({ mediaType, tmdbId, title, year, origLang, timeoutMs: 7500 });
+        ingestResult('desihindi', dh);
+      } catch {}
+    }
 
     if (!collected.length && process.env.DEAD_LINK_SCAN_USE_VEGA === '1' && typeof resolveHindiMultiAudioStream === 'function') {
       try {

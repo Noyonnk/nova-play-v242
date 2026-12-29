@@ -993,6 +993,258 @@ export async function resolveAnimeSaltStream({ mediaType = 'tv', tmdbId, season 
   return job;
 }
 
+// ==================== 5. DESIHINDI (MOVIESBAZAR + DESICINEMAS DIRECT M3U8) ====================
+function unpackDeanEdwardsPacked(html) {
+  const m = String(html || '').match(/eval\(function\(p,a,c,k,e,d\)\{[\s\S]*?\}\('([\s\S]*?)',(\d+),(\d+),'([\s\S]*?)'\.split\('\|'\)\)\)/);
+  if (!m) return '';
+  let p = m[1];
+  const a = Number(m[2]);
+  let c = Number(m[3]);
+  const k = m[4].split('|');
+  const enc = (n) => (n < a ? '' : enc(Math.floor(n / a))) + ((n = n % a) > 35 ? String.fromCharCode(n + 29) : n.toString(36));
+  while (c--) {
+    if (k[c]) p = p.replace(new RegExp(`\\b${enc(c)}\\b`, 'g'), k[c]);
+  }
+  return p;
+}
+
+function normalizeDesiTitle(str) {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\b(?:watch\s+online|full\s+movie|hindi\s+dubbed|hindi|dubbed|dual\s+audio|reloaded\s+version|extended|uncut|hd2?|hdrip|web-?dl|bluray|dvdrip|low\s+quality|cam|ful|full|4k|1080p|720p|480p)\b/gi, ' ')
+    .replace(/\b(19\d\d|20\d\d)\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function scoreDesiPostMatch(rawUrl, rawAnchorText, targetTitle, targetYear) {
+  const target = normalizeDesiTitle(targetTitle);
+  if (!target || target.length < 2) return 0;
+  let slugRaw = '';
+  try {
+    slugRaw = decodeURIComponent(String(rawUrl || '').split('/movies/')[1] || '').replace(/\/.*$/, '');
+  } catch {}
+  // Portals occasionally prefix slugs with random 1-2 letter spam (e.g. "aastree-2-hd-x-v-z", "1pushpa-2-...")
+  const slugWords = slugRaw.replace(/-/g, ' ');
+  const slugClean = normalizeDesiTitle(slugWords);
+  const textClean = normalizeDesiTitle(rawAnchorText);
+  const targetWords = target.split(' ').filter(Boolean);
+
+  // Reject single-word title matching multi-word unrelated movie (e.g. "Animal" vs "Party Animals")
+  const checkCandidate = (cand) => {
+    if (!cand) return 0;
+    if (cand === target) return 100;
+    // Allow 1-2 char anti-DMCA prefix before exact title (e.g. "aastree 2" / "1pushpa 2" / "vvdeadpool wolverine")
+    const stripped = cand.replace(/^[a-z0-9]{1,2}(?=[a-z])/, '').trim();
+    if (stripped === target) return 95;
+    if (targetWords.length >= 2) {
+      if (cand.startsWith(target + ' ') || stripped.startsWith(target + ' ')) return 88;
+      // All target words present in order at start
+      const cWords = cand.split(' ').filter(Boolean);
+      const allHit = targetWords.every((w) => cWords.includes(w));
+      if (allHit && cWords.length <= targetWords.length + 3) return 82;
+    } else if (target.length >= 5) {
+      // Single long word (e.g. "Saiyaara", "Chhaava", "Sikandar", "Animal"): only allow trailing 1-char spam tokens (like "x v z" or "p f")
+      const tail = cand.startsWith(target + ' ')
+        ? cand.slice(target.length).trim()
+        : (stripped.startsWith(target + ' ') ? stripped.slice(target.length).trim() : null);
+      if (tail !== null && tail.split(' ').every((w) => w.length <= 2)) return 90;
+    }
+    return 0;
+  };
+
+  let sc = Math.max(checkCandidate(textClean), checkCandidate(slugClean));
+  if (sc > 0 && targetYear) {
+    const yrM = `${rawAnchorText || ''} ${slugRaw}`.match(/\b(19\d\d|20\d\d)\b/);
+    if (yrM && Math.abs(Number(yrM[1]) - Number(targetYear)) > 1) return 0;
+  }
+  return sc;
+}
+
+async function fetchDesiText(url, { headers = {}, timeoutMs = 5500 } = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(url, {
+      headers: { 'User-Agent': UA, ...headers },
+      redirect: 'follow',
+      signal: ctrl.signal
+    });
+    if (!r.ok) return '';
+    return await r.text();
+  } catch {
+    return '';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function extractDesiM3u8FromEmbed(embedUrl, referer, timeoutMs = 5500) {
+  const u = String(embedUrl || '').trim();
+  if (!u || !/^https?:\/\//i.test(u)) return null;
+  if (/vidmoly/i.test(u)) {
+    const html = await fetchDesiText(u, { headers: { Referer: referer || 'https://www.moviesbazar.su/' }, timeoutMs });
+    const m3u8 = (html.match(/https?:\/\/[^\s"'<>\\]+\.m3u8[^\s"'<>\\]*/i) || [])[0];
+    if (m3u8) {
+      return {
+        url: m3u8,
+        headers: { Referer: u },
+        quality: '1080p/720p',
+        language: 'Hindi',
+        label: 'Hindi (Desi)',
+        hasHindi: true,
+        hasEnglish: false,
+        provider: 'desihindi'
+      };
+    }
+  } else if (/vidhide|earnvids|filelions|movearnpre|dhtpre|peytonepre/i.test(u)) {
+    const html = await fetchDesiText(u, { headers: { Referer: referer || 'https://www.moviesbazar.su/' }, timeoutMs });
+    const unpacked = unpackDeanEdwardsPacked(html);
+    const m3u8 = (unpacked.match(/https?:\/\/[^\s"'<>\\]+\.m3u8[^\s"'<>\\]*/i) || html.match(/https?:\/\/[^\s"'<>\\]+\.m3u8[^\s"'<>\\]*/i) || [])[0];
+    if (m3u8) {
+      let originRef = u;
+      try { originRef = `${new URL(u).origin}/`; } catch {}
+      return {
+        url: m3u8,
+        headers: { Referer: originRef },
+        quality: '1080p/720p',
+        language: 'Hindi',
+        label: 'Hindi (Desi)',
+        hasHindi: true,
+        hasEnglish: false,
+        provider: 'desihindi'
+      };
+    }
+  }
+  return null;
+}
+
+async function resolveFromSingleDesiPortal(host, title, year, timeoutMs = 6500) {
+  const srHtml = await fetchDesiText(`${host}/?s=${encodeURIComponent(title)}`, { timeoutMs: Math.min(timeoutMs, 5000) });
+  const linkRe = /<a[^>]+href=["'](https?:\/\/[^"']+\/movies\/[^"'/]+\/?)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let bestUrl = '';
+  let bestScore = 0;
+  const seen = new Set();
+  let m;
+  while ((m = linkRe.exec(srHtml)) !== null) {
+    const url = m[1];
+    if (seen.has(url)) continue;
+    seen.add(url);
+    const sc = scoreDesiPostMatch(url, m[2], title, year);
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestUrl = url;
+    }
+  }
+  if (!bestUrl || bestScore < 82) return [];
+
+  const postHtml = await fetchDesiText(bestUrl, { timeoutMs: Math.min(timeoutMs, 5000) });
+  const tridM = postHtml.match(/trid=(\d+)/i);
+  const trid = tridM ? tridM[1] : '';
+  const trembedUrls = new Set();
+  for (const tm of postHtml.matchAll(/https?:\/\/[^"']+\?trembed=\d+[^"']*/gi)) {
+    trembedUrls.add(tm[0].replace(/&#038;|&amp;/g, '&'));
+  }
+  if (trid) {
+    for (let i = 0; i < 3; i++) {
+      trembedUrls.add(`${host}/?trembed=${i}&trid=${trid}&trtype=1`);
+    }
+  }
+
+  const slotList = [...trembedUrls].slice(0, 4);
+  const innerSettled = await Promise.allSettled(
+    slotList.map(async (trUrl) => {
+      const th = await fetchDesiText(trUrl, { headers: { Referer: bestUrl }, timeoutMs: 4500 });
+      const ifr = (th.match(/<iframe[^>]+src=["']([^"']+)["']/i) || [])[1];
+      return ifr ? { ifr, trUrl } : null;
+    })
+  );
+
+  const embeds = [];
+  const seenEmb = new Set();
+  for (const r of innerSettled) {
+    if (r.status === 'fulfilled' && r.value?.ifr && !seenEmb.has(r.value.ifr)) {
+      seenEmb.add(r.value.ifr);
+      embeds.push(r.value);
+    }
+  }
+  // Prefer vidmoly first (often CF-Edge compatible vmptp.online), then vidhide
+  embeds.sort((a, b) => Number(/vidmoly/i.test(b.ifr)) - Number(/vidmoly/i.test(a.ifr)));
+
+  const out = [];
+  for (const emb of embeds.slice(0, 3)) {
+    try {
+      const st = await extractDesiM3u8FromEmbed(emb.ifr, emb.trUrl, 5000);
+      if (st?.url) {
+        out.push(st);
+        if (/vmptp\.online/i.test(st.url)) break;
+      }
+    } catch {}
+  }
+  return out;
+}
+
+export async function resolveDesiHindiStream({ mediaType = 'movie', tmdbId, title = '', year = '', origLang = '', timeoutMs = 7500 } = {}) {
+  const mType = mediaType === 'tv' ? 'tv' : 'movie';
+  let cleanTitle = String(title || '').trim();
+  let cleanYear = String(year || '').slice(0, 4);
+  if (mType !== 'movie') return null;
+  if (!cleanTitle && Number(tmdbId || 0) > 0) {
+    const meta = await getTmdbMeta('movie', tmdbId, '', cleanYear).catch(() => null);
+    cleanTitle = String(meta?.title || '').trim();
+    cleanYear = cleanYear || String(meta?.year || '').slice(0, 4);
+  }
+  if (!cleanTitle) return null;
+
+  const cKey = `desihindi:${tmdbId || cleanTitle.toLowerCase()}`;
+  const cached = backupStreamCache.get(cKey);
+  if (cached && (Date.now() - cached.ts < 8 * 60 * 1000)) return cached.data;
+  if (backupInFlight.has(cKey)) return backupInFlight.get(cKey);
+
+  const job = (async () => {
+    try {
+      const portals = ['https://www.moviesbazar.su', 'https://www.desicinemas.pk'];
+      const settled = await Promise.allSettled(
+        portals.map((host) => resolveFromSingleDesiPortal(host, cleanTitle, cleanYear, timeoutMs))
+      );
+      const sources = [];
+      const seen = new Set();
+      for (const r of settled) {
+        if (r.status !== 'fulfilled' || !Array.isArray(r.value)) continue;
+        for (const s of r.value) {
+          if (!s?.url || seen.has(s.url)) continue;
+          seen.add(s.url);
+          sources.push(s);
+        }
+      }
+      if (!sources.length) {
+        putBounded(backupStreamCache, cKey, { data: null, ts: Date.now() - 6.5 * 60 * 1000 });
+        return null;
+      }
+      // Prefer CF-Edge friendly vmptp.online ahead of IP-bound CDNs
+      sources.sort((a, b) => Number(/vmptp\.online/i.test(b.url)) - Number(/vmptp\.online/i.test(a.url)));
+      const result = {
+        ok: true,
+        provider: 'desihindi',
+        hasHindi: true,
+        hasEnglish: false,
+        sources: sources.slice(0, 2),
+        subtitles: []
+      };
+      putBounded(backupStreamCache, cKey, { data: result, ts: Date.now() });
+      return result;
+    } catch {
+      return null;
+    } finally {
+      backupInFlight.delete(cKey);
+    }
+  })();
+
+  backupInFlight.set(cKey, job);
+  return job;
+}
+
 // ==================== HEALTH PROBES ====================
 export async function probeVidRockHealth(timeoutMs = 6500) {
   try {
@@ -1024,6 +1276,15 @@ export async function probeAniKageHealth(timeoutMs = 6500) {
 export async function probeAnimeSaltHealth(timeoutMs = 7500) {
   try {
     const res = await resolveAnimeSaltStream({ mediaType: 'tv', tmdbId: 85937, season: 1, episode: 1, title: 'Demon Slayer: Kimetsu no Yaiba', timeoutMs });
+    return Boolean(res?.ok && res.sources?.length);
+  } catch {
+    return false;
+  }
+}
+
+export async function probeDesiHindiHealth(timeoutMs = 7500) {
+  try {
+    const res = await resolveDesiHindiStream({ mediaType: 'movie', tmdbId: 0, title: 'Saiyaara', year: '2025', origLang: 'hi', timeoutMs });
     return Boolean(res?.ok && res.sources?.length);
   } catch {
     return false;
