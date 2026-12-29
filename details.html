@@ -350,20 +350,48 @@
       transform: translateY(12px) !important;
       pointer-events: none !important;
     }
-    #novaAudioSubsModal[hidden] {
+    #novaAudioSubsModal[hidden],
+    #novaInPlayerEpDrawer[hidden] {
       display: none !important;
+    }
+    #novaInPlayerEpDrawer {
+      background: rgba(16, 16, 16, 0.96);
     }
     #novaAudioSubsModal {
       position: absolute;
-      inset: 0;
+      right: 8px;
+      bottom: 42px;
+      width: min(290px, calc(100% - 16px));
+      max-height: calc(100% - 50px);
       z-index: 52;
-      background: rgba(8, 10, 14, 0.90);
-      backdrop-filter: blur(24px);
-      -webkit-backdrop-filter: blur(24px);
+      background: rgba(18, 18, 18, 0.96);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.88);
       display: flex;
       flex-direction: column;
-      padding: 14px 16px;
+      padding: 8px 10px;
       color: #ffffff;
+    }
+    @media (min-width: 640px) {
+      #novaAudioSubsModal {
+        right: 16px;
+        bottom: 56px;
+        width: min(360px, calc(100% - 32px));
+        max-height: min(280px, calc(100% - 76px));
+        padding: 12px 14px;
+        border-radius: 12px;
+      }
+    }
+    #playerFrameWrap.nova-fullscreen-flat #novaAudioSubsModal,
+    #playerFrameWrap.nova-rotated-landscape #novaAudioSubsModal {
+      right: max(16px, calc(env(safe-area-inset-right, 0px) + 12px));
+      bottom: max(58px, calc(env(safe-area-inset-bottom, 0px) + 52px));
+      width: min(370px, calc(100% - 32px));
+      max-height: min(300px, calc(100% - 80px));
+      padding: 12px 14px;
     }
     #playerFrameWrap.nova-cursor-hidden {
       cursor: none !important;
@@ -657,14 +685,14 @@
 
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v254').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v255').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-57-turso')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-58-turso')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/details.js?v=v254"></script>
-<script type="module" src="assets/maintenance.js?v=v254"></script>
+<script type="module" src="assets/details.js?v=v255"></script>
+<script type="module" src="assets/maintenance.js?v=v255"></script>
 </body>
 </html>
 

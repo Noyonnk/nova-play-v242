@@ -828,7 +828,7 @@ async function resolveSingleDirectProvider(provider, mediaType, tmdbId, s = 1, e
           label: formatSubLangLabel(x.label || x.lang || 'English'),
           lang: String(x.lang || 'en').slice(0, 2).toLowerCase(),
           url: x.url,
-          source: x.source || 'Turso Studio'
+          source: x.source || ''
         }))
       : [];
     const provTag = rawData.primary_provider ? String(rawData.primary_provider).toUpperCase() : 'STUDIO';

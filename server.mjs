@@ -3297,7 +3297,7 @@ async function resolveFastProviderOnServerInner(provider, mediaType, tmdbId, s, 
           label: formatServerSubLabel(x.label || x.lang || 'English'),
           lang: String(x.lang || 'en').slice(0, 2).toLowerCase(),
           url: x.url,
-          source: x.source || 'Turso Studio'
+          source: x.source || ''
         }))
       : [];
     const hasHindi = Boolean(row.has_hindi) || sources.some(src => /hindi|\bhi\b/i.test(String(src.language || src.label || ''))) || origLang === 'hi';

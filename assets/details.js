@@ -17,8 +17,8 @@ import {
   encodeVirtualId,
   decodeVirtualId,
   lookupVirtualIdBySlug
-} from './tmdb.js?v=v254';
-import { supabase } from './supabase.js?v=v254';
+} from './tmdb.js?v=v255';
+import { supabase } from './supabase.js?v=v255';
 
 const $ = id => document.getElementById(id);
 const root = $('detailContent');
@@ -496,18 +496,17 @@ async function load() {
 
           <!-- In-Player Episodes Slide-Over Drawer (Works Inside Fullscreen!) -->
           ${hasSeasons ? `
-            <div id="novaInPlayerEpDrawer" hidden class="absolute inset-y-0 right-0 z-50 w-[85%] sm:w-[340px] max-w-full bg-[#121212]/96 backdrop-blur-2xl border-l border-white/15 shadow-2xl flex flex-col text-white">
-              <div class="flex items-center justify-between px-3.5 py-2.5 border-b border-white/10 shrink-0">
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="material-symbols-outlined text-base text-[#E50914]">video_library</span>
-                  <span class="text-xs font-extrabold uppercase tracking-wider truncate">Episodes</span>
+            <div id="novaInPlayerEpDrawer" hidden class="absolute top-1.5 bottom-1.5 right-1.5 sm:top-2.5 sm:bottom-2.5 sm:right-2.5 z-50 w-[70%] sm:w-[300px] max-w-[calc(100%-12px)] rounded-xl bg-[#141414]/[0.96] backdrop-blur-2xl border border-white/15 shadow-[0_14px_36px_rgba(0,0,0,0.9)] flex flex-col text-white overflow-hidden">
+              <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-white/10 shrink-0">
+                <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider text-white/90 shrink-0">Episodes</span>
+                  <div id="drawerSeasonTabs" class="flex items-center gap-1 overflow-x-auto no-scrollbar"></div>
                 </div>
-                <button id="closeEpDrawerBtn" type="button" class="w-7 h-7 rounded-md bg-white/10 hover:bg-[#E50914] flex items-center justify-center text-white cursor-pointer transition-colors">
-                  <span class="material-symbols-outlined text-base">close</span>
+                <button id="closeEpDrawerBtn" type="button" class="w-6 h-6 rounded-full bg-white/10 hover:bg-[#E50914] flex items-center justify-center text-white cursor-pointer transition-colors shrink-0" aria-label="Close Episodes">
+                  <span class="material-symbols-outlined text-[15px]">close</span>
                 </button>
               </div>
-              <div id="drawerSeasonTabs" class="flex items-center gap-1.5 px-3 py-2 overflow-x-auto no-scrollbar border-b border-white/10 shrink-0"></div>
-              <div id="drawerEpisodesList" class="flex-1 overflow-y-auto p-2 flex flex-col gap-1.5"></div>
+              <div id="drawerEpisodesList" class="flex-1 overflow-y-auto overscroll-contain p-1.5 flex flex-col gap-1"></div>
             </div>
           ` : ''}
 
@@ -606,32 +605,29 @@ async function load() {
           </div>
 
           <!-- Custom Netflix-Style Subtitle Overlay (100% iPhone, Android, Desktop & Fullscreen Compatible) -->
-          <div id="novaSubtitleCaptionBox" hidden class="absolute left-3 right-3 sm:left-8 sm:right-8 bottom-14 sm:bottom-16 z-20 flex justify-center pointer-events-none transition-[bottom] duration-200">
-            <span id="novaSubtitleCaptionText" dir="auto" class="inline-block max-w-[92%] text-center font-bold leading-snug text-white bg-black/75 backdrop-blur-[2px] px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-md shadow-[0_2px_12px_rgba(0,0,0,0.95)] [text-shadow:0_1px_4px_rgba(0,0,0,0.95)] text-sm sm:text-lg whitespace-pre-line"></span>
+          <div id="novaSubtitleCaptionBox" hidden class="absolute left-3 right-3 sm:left-10 sm:right-10 bottom-12 sm:bottom-16 z-20 flex justify-center pointer-events-none transition-[bottom] duration-200">
+            <span id="novaSubtitleCaptionText" dir="auto" class="inline-block max-w-[90%] text-center font-semibold tracking-[0.01em] leading-[1.32] text-white px-2 py-0.5 rounded text-sm sm:text-lg whitespace-pre-line" style="text-shadow: 0 2px 4px rgba(0,0,0,0.95), 0 0 10px rgba(0,0,0,0.85), 1px 1px 1.5px rgba(0,0,0,0.95), -1px -1px 1.5px rgba(0,0,0,0.95);"></span>
           </div>
 
-          <!-- Authentic 2-Column Audio & Subtitles Overlay Modal (Netflix / JioHotstar / Prime / Apple TV+) -->
+          <!-- Compact Netflix 2-Column Audio & Subtitles Popover -->
           <div id="novaAudioSubsModal" hidden>
-            <div class="flex items-center justify-between pb-2.5 mb-2.5 border-b border-white/15 shrink-0">
-              <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-lg text-[#E50914]">subtitles</span>
-                <span class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-white">Audio &amp; Subtitles</span>
-              </div>
-              <div class="flex items-center gap-2">
-                <button id="ottModalSubStyleBtn" type="button" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white cursor-pointer">Style &amp; Upload</button>
-                <button id="closeAudioSubsModalBtn" type="button" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer" aria-label="Close Audio and Subtitles">
-                  <span class="material-symbols-outlined text-base">close</span>
+            <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-white/10 shrink-0">
+              <span class="text-[11px] sm:text-xs font-extrabold tracking-wide text-white/95">Audio &amp; Subtitles</span>
+              <div class="flex items-center gap-1">
+                <button id="ottModalSubStyleBtn" type="button" class="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold text-white/90 cursor-pointer" title="Subtitle Appearance &amp; Upload">Aa</button>
+                <button id="closeAudioSubsModalBtn" type="button" class="w-5 h-5 rounded-full bg-white/10 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer" aria-label="Close Audio and Subtitles">
+                  <span class="material-symbols-outlined text-[14px]">close</span>
                 </button>
               </div>
             </div>
-            <div class="grid grid-cols-2 gap-3 sm:gap-5 flex-1 min-h-0 overflow-hidden">
+            <div class="grid grid-cols-[0.82fr_1.18fr] gap-2 sm:gap-3.5 flex-1 min-h-0 overflow-hidden">
               <div class="flex flex-col min-h-0">
-                <div class="text-[11px] font-extrabold uppercase tracking-wider text-white/65 mb-1.5 px-1">Audio</div>
-                <div id="ottModalAudioList" class="flex-1 overflow-y-auto overscroll-contain pr-1 flex flex-col gap-1"></div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1 px-1.5">Audio</div>
+                <div id="ottModalAudioList" class="flex-1 overflow-y-auto overscroll-contain pr-0.5 flex flex-col gap-0.5"></div>
               </div>
-              <div class="flex flex-col min-h-0 border-l border-white/10 pl-3 sm:pl-4">
-                <div class="text-[11px] font-extrabold uppercase tracking-wider text-white/65 mb-1.5 px-1">Subtitles</div>
-                <div id="ottModalSubsList" class="flex-1 overflow-y-auto overscroll-contain pr-1 flex flex-col gap-1"></div>
+              <div class="flex flex-col min-h-0 border-l border-white/10 pl-2 sm:pl-3">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1 px-1.5">Subtitles</div>
+                <div id="ottModalSubsList" class="flex-1 overflow-y-auto overscroll-contain pr-0.5 flex flex-col gap-0.5"></div>
               </div>
             </div>
           </div>
@@ -700,7 +696,7 @@ async function load() {
                   <button id="barMuteBtn" type="button" class="hover:text-[#E50914] transition-colors flex items-center justify-center p-1 cursor-pointer" title="Volume">
                     <span id="barMuteIcon" class="material-symbols-outlined text-xl sm:text-[22px]">volume_up</span>
                   </button>
-                  <div id="barVolPopup" hidden class="absolute bottom-10 sm:bottom-11 left-1/2 -translate-x-1/2 w-9 py-2.5 px-1.5 rounded-lg bg-[#181818]/98 backdrop-blur-2xl border border-white/15 shadow-2xl z-50 flex flex-col items-center gap-1.5 select-none">
+                  <div id="barVolPopup" hidden class="absolute bottom-10 sm:bottom-11 left-1/2 -translate-x-1/2 w-9 py-2.5 px-1.5 rounded-lg bg-[#141414]/[0.97] backdrop-blur-2xl border border-white/15 shadow-2xl z-50 flex flex-col items-center gap-1.5 select-none">
                     <span id="barVolPctLabel" class="text-[10px] font-bold text-white leading-none">100%</span>
                     <div id="barVolTrack" class="w-2 h-16 sm:h-24 bg-white/20 rounded-full relative cursor-pointer touch-none flex flex-col justify-end overflow-hidden">
                       <div id="barVolFill" class="w-full bg-[#E50914] h-[100%] rounded-full"></div>
@@ -732,7 +728,7 @@ async function load() {
                     <span class="material-symbols-outlined text-[18px] sm:text-[20px]">settings</span>
                   </button>
 
-                  <div id="barSettingsMenu" hidden class="absolute bottom-9 sm:bottom-11 right-0 w-56 sm:w-68 max-h-[146px] sm:max-h-[320px] overflow-y-auto overscroll-contain rounded-lg bg-[#181818]/98 backdrop-blur-2xl border border-white/15 shadow-2xl p-1.5 sm:p-2 z-50 text-white select-none">
+                  <div id="barSettingsMenu" hidden class="absolute bottom-9 sm:bottom-11 right-0 w-56 sm:w-68 max-h-[146px] sm:max-h-[320px] overflow-y-auto overscroll-contain rounded-lg bg-[#141414]/[0.97] backdrop-blur-2xl border border-white/15 shadow-2xl p-1.5 sm:p-2 z-50 text-white select-none">
                     <!-- Main Settings Page -->
                     <div id="settingsPageMain" class="flex flex-col gap-0.5 sm:gap-1">
                       <div class="hidden sm:flex px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-white/70 border-b border-white/10 items-center justify-between">
@@ -1324,9 +1320,9 @@ async function load() {
   let activeSubDelaySec = 0;
   let activeSubSize = localStorage.getItem('nova_sub_size_v1') || 'md';
   let savedSubStyle = {};
-  try { savedSubStyle = JSON.parse(localStorage.getItem('nova_sub_style_v1') || '{}') || {}; } catch {}
+  try { savedSubStyle = JSON.parse(localStorage.getItem('nova_sub_style_v2') || '{}') || {}; } catch {}
   let activeSubColor = savedSubStyle.color || '#ffffff';
-  let activeSubBg = savedSubStyle.bg || 'dark'; // 'dark' | 'soft' | 'none'
+  let activeSubBg = savedSubStyle.bg || 'none'; // Netflix default: 'none' (boxless crisp drop-shadow) | 'soft' | 'dark'
   let activeSubPos = savedSubStyle.pos || 'bottom'; // 'bottom' | 'raised' | 'top'
   let activeSubCatalog = []; // merged list of { key, label, lang, url, source, isHlsNative, hlsIdx, hlsUrl }
   let lastSubEpisodeKey = '';
@@ -1345,7 +1341,7 @@ async function load() {
 
   const persistSubStyle = () => {
     try {
-      localStorage.setItem('nova_sub_style_v1', JSON.stringify({
+      localStorage.setItem('nova_sub_style_v2', JSON.stringify({
         color: activeSubColor,
         bg: activeSubBg,
         pos: activeSubPos
@@ -1375,15 +1371,18 @@ async function load() {
       if (activeSubBg === 'none') {
         subCaptionText.style.backgroundColor = 'transparent';
         subCaptionText.style.backdropFilter = 'none';
-        subCaptionText.style.textShadow = '0 2px 6px rgba(0,0,0,1), 0 0 3px rgba(0,0,0,1), 1px 1px 0 #000, -1px -1px 0 #000';
+        subCaptionText.style.boxShadow = 'none';
+        subCaptionText.style.textShadow = '0 2px 4px rgba(0,0,0,0.95), 0 0 10px rgba(0,0,0,0.85), 1px 1px 1.5px rgba(0,0,0,0.95), -1px -1px 1.5px rgba(0,0,0,0.95)';
       } else if (activeSubBg === 'soft') {
         subCaptionText.style.backgroundColor = 'rgba(0,0,0,0.45)';
         subCaptionText.style.backdropFilter = 'blur(2px)';
-        subCaptionText.style.textShadow = '0 1px 4px rgba(0,0,0,0.95)';
+        subCaptionText.style.boxShadow = '0 2px 10px rgba(0,0,0,0.6)';
+        subCaptionText.style.textShadow = '0 1px 3px rgba(0,0,0,0.95)';
       } else {
-        subCaptionText.style.backgroundColor = 'rgba(0,0,0,0.78)';
+        subCaptionText.style.backgroundColor = 'rgba(0,0,0,0.8)';
         subCaptionText.style.backdropFilter = 'blur(2px)';
-        subCaptionText.style.textShadow = '0 1px 4px rgba(0,0,0,0.95)';
+        subCaptionText.style.boxShadow = '0 2px 12px rgba(0,0,0,0.85)';
+        subCaptionText.style.textShadow = '0 1px 3px rgba(0,0,0,0.95)';
       }
     }
     document.querySelectorAll('.sub-color-btn').forEach(btn => {
@@ -3541,6 +3540,9 @@ async function load() {
     if (epDrawerEl && !epDrawerEl.hidden && !epDrawerEl.contains(e.target) && !topEpisodesBtn?.contains(e.target)) {
       epDrawerEl.hidden = true;
     }
+    if (audioSubsModal && !audioSubsModal.hidden && !audioSubsModal.contains(e.target) && !barAudioQuickBtn?.contains(e.target) && !barSubQuickBtn?.contains(e.target)) {
+      audioSubsModal.hidden = true;
+    }
   });
 
   // Playback Speed handler
@@ -3569,18 +3571,15 @@ async function load() {
     const activeShort = activeItem.short || activeItem.label || 'Original';
     if (summaryEl) summaryEl.textContent = activeShort;
     if (barAudioQuickText) barAudioQuickText.textContent = activeShort || 'Audio';
-    if (audioSubsModal && !audioSubsModal.hidden && syncAudioSubsModalColumnsFn) {
-      syncAudioSubsModalColumnsFn();
-    }
     if (barAudioMultiDot) barAudioMultiDot.hidden = items.length <= 1;
     syncEnginePillLabel(activeShort);
     if (!listHost) return;
     listHost.innerHTML = items.map((it, idx) => {
       const sel = idx === activeIdx;
       return `
-        <button type="button" data-a-idx="${idx}" class="flex items-center justify-between gap-2 w-full px-2.5 py-1.5 rounded-md text-xs font-semibold ${sel ? 'text-white bg-[#E50914]/25' : 'text-white hover:bg-white/10'} transition-colors text-left cursor-pointer">
-          <span class="truncate">🎧 ${escapeHTML(it.label)}</span>
-          <span class="material-symbols-outlined text-sm shrink-0 ${sel ? '' : 'hidden'}">check</span>
+        <button type="button" data-a-idx="${idx}" class="flex items-center justify-between gap-1.5 w-full px-2 py-1 rounded text-[11px] sm:text-xs ${sel ? 'font-bold text-white bg-white/15' : 'font-medium text-white/75 hover:text-white hover:bg-white/10'} transition-colors text-left cursor-pointer">
+          <span class="truncate">${escapeHTML(it.label)}</span>
+          <span class="material-symbols-outlined text-[15px] text-[#E50914] shrink-0 ${sel ? '' : 'hidden'}">check</span>
         </button>`;
     }).join('');
     listHost.querySelectorAll('[data-a-idx]').forEach(btn => {
@@ -3591,6 +3590,9 @@ async function load() {
         onSelect(idx);
       });
     });
+    if (audioSubsModal && !audioSubsModal.hidden && syncAudioSubsModalColumnsFn) {
+      syncAudioSubsModalColumnsFn();
+    }
   };
 
   // Dynamic Quality Levels Menu
@@ -3641,21 +3643,25 @@ async function load() {
       const epKeyNow = `${mediaType}:${tmdbId}:${activeSeason}:${activeEpisode}`;
       const doneSearching = !imdbId || cachedOpenSubsForEp.epKey === epKeyNow;
       listHost.innerHTML = `
-        <button type="button" data-sub-key="off" class="flex items-center justify-between w-full px-2.5 py-1.5 rounded-md text-xs font-semibold text-white bg-[#E50914]/25 text-left cursor-pointer">
-          <span>🚫 Off</span>
-          <span class="material-symbols-outlined text-sm">check</span>
+        <button type="button" data-sub-key="off" class="flex items-center justify-between w-full px-2 py-1 rounded text-[11px] sm:text-xs font-bold text-white bg-white/15 text-left cursor-pointer">
+          <span>Off</span>
+          <span class="material-symbols-outlined text-[15px] text-[#E50914]">check</span>
         </button>
-        <div class="px-2.5 py-1.5 text-[10.5px] text-white/60">${doneSearching ? 'No subtitles found for this title' : 'Searching subtitles (Bangla, English, Hindi)...'}</div>`;
+        <div class="px-2 py-1 text-[10px] text-white/50">${doneSearching ? 'No subtitles available' : 'Loading subtitles…'}</div>`;
+      if (audioSubsModal && !audioSubsModal.hidden && syncAudioSubsModalColumnsFn) {
+        syncAudioSubsModalColumnsFn();
+      }
       return;
     }
     listHost.innerHTML = allItems.map(it => {
       const sel = String(it.key) === String(activeKey);
+      const showBadge = it.badge === 'FILE' ? 'FILE' : '';
       return `
-        <button type="button" data-sub-key="${escapeHTML(it.key)}" class="flex items-center justify-between gap-2 w-full px-2.5 py-1.5 rounded-md text-xs font-semibold ${sel ? 'text-white bg-[#E50914]/25' : 'text-white hover:bg-white/10'} transition-colors text-left cursor-pointer">
-          <span class="truncate">${it.key === 'off' ? '🚫 Off' : `💬 ${escapeHTML(it.label)}`}</span>
+        <button type="button" data-sub-key="${escapeHTML(it.key)}" class="flex items-center justify-between gap-1.5 w-full px-2 py-1 rounded text-[11px] sm:text-xs ${sel ? 'font-bold text-white bg-white/15' : 'font-medium text-white/75 hover:text-white hover:bg-white/10'} transition-colors text-left cursor-pointer">
+          <span class="truncate">${it.key === 'off' ? 'Off' : escapeHTML(it.label)}</span>
           <span class="flex items-center gap-1 shrink-0">
-            ${it.badge ? `<span class="text-[9px] uppercase px-1 py-0.2 rounded bg-white/10 text-white/70">${escapeHTML(it.badge)}</span>` : ''}
-            <span class="material-symbols-outlined text-sm ${sel ? '' : 'hidden'}">check</span>
+            ${showBadge ? `<span class="text-[8.5px] uppercase px-1 rounded bg-white/15 text-white/80">${escapeHTML(showBadge)}</span>` : ''}
+            <span class="material-symbols-outlined text-[15px] text-[#E50914] ${sel ? '' : 'hidden'}">check</span>
           </span>
         </button>`;
     }).join('');
@@ -3667,6 +3673,9 @@ async function load() {
         onSelect(k);
       });
     });
+    if (audioSubsModal && !audioSubsModal.hidden && syncAudioSubsModalColumnsFn) {
+      syncAudioSubsModalColumnsFn();
+    }
   };
 
   // Sync native <track> element for iOS native fullscreen (kept disabled inline so custom box never doubles)
@@ -5083,8 +5092,8 @@ async function load() {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = isAct
-          ? 'px-2.5 py-1 rounded bg-[#E50914] text-white text-[11px] font-extrabold shrink-0 cursor-pointer'
-          : 'px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-white/85 text-[11px] font-bold shrink-0 cursor-pointer';
+          ? 'px-1.5 py-0.5 rounded bg-[#E50914] text-white text-[10px] font-extrabold shrink-0 cursor-pointer'
+          : 'px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white/80 text-[10px] font-bold shrink-0 cursor-pointer';
         btn.textContent = `S${s.season_number}`;
         btn.onclick = (e) => {
           e.stopPropagation();
@@ -5113,20 +5122,20 @@ async function load() {
         const prog = getEpProgress(drawerViewingSeason, epNum);
         const item = document.createElement('button');
         item.type = 'button';
-        item.className = `w-full flex items-center gap-2.5 p-1.5 rounded-md text-left transition-colors cursor-pointer ${isNow ? 'bg-[#E50914]/25 border border-[#E50914]/70' : 'bg-white/[0.04] hover:bg-white/12 border border-transparent'}`;
+        item.className = `w-full flex items-center gap-2 p-1 sm:p-1.5 rounded-md text-left transition-colors cursor-pointer ${isNow ? 'bg-[#E50914]/20 border border-[#E50914]/65' : 'bg-white/[0.04] hover:bg-white/10 border border-transparent'}`;
         item.innerHTML = `
-          <div class="relative w-20 aspect-video rounded overflow-hidden bg-black shrink-0 border border-white/10">
+          <div class="relative w-14 sm:w-20 aspect-video rounded overflow-hidden bg-black shrink-0 border border-white/10">
             <img src="${escapeHTML(still)}" alt="" loading="lazy" class="w-full h-full object-cover"/>
-            <span class="absolute bottom-1 left-0.5 px-1 rounded-sm bg-black/85 text-[9px] font-black text-white">E${epNum}</span>
-            ${isNow ? `<span class="absolute inset-0 bg-black/45 flex items-center justify-center"><span class="material-symbols-outlined text-[#E50914] text-lg">equalizer</span></span>` : ''}
-            ${prog.pct > 2 ? `<div class="absolute bottom-0 inset-x-0 h-[2.5px] bg-white/25"><div class="h-full bg-[#E50914]" style="width:${prog.pct}%"></div></div>` : ''}
+            <span class="absolute bottom-0.5 left-0.5 px-1 rounded-sm bg-black/85 text-[8.5px] font-black text-white leading-tight">E${epNum}</span>
+            ${isNow ? `<span class="absolute inset-0 bg-black/45 flex items-center justify-center"><span class="material-symbols-outlined text-[#E50914] text-base">equalizer</span></span>` : ''}
+            ${prog.pct > 2 ? `<div class="absolute bottom-0 inset-x-0 h-[2px] bg-white/25"><div class="h-full bg-[#E50914]" style="width:${prog.pct}%"></div></div>` : ''}
           </div>
           <div class="min-w-0 flex-1">
             <div class="flex items-center justify-between gap-1">
-              <p class="text-[11px] font-bold ${isNow ? 'text-[#ff4d57]' : 'text-white'} truncate">${escapeHTML(ep.name || `Episode ${epNum}`)}</p>
-              ${dur ? `<span class="text-[9.5px] text-white/60 shrink-0">${escapeHTML(dur)}</span>` : ''}
+              <p class="text-[11px] font-semibold ${isNow ? 'text-[#ff4d57]' : 'text-white/95'} truncate">${escapeHTML(ep.name || `Episode ${epNum}`)}</p>
+              ${dur ? `<span class="text-[9.5px] text-white/55 shrink-0">${escapeHTML(dur)}</span>` : ''}
             </div>
-            <p class="text-[10px] text-white/60 line-clamp-2 mt-0.5">${escapeHTML(ep.overview || `Season ${drawerViewingSeason} • Episode ${epNum}`)}</p>
+            <p class="hidden sm:line-clamp-1 text-[10px] text-white/55 mt-0.5">${escapeHTML(ep.overview || `Season ${drawerViewingSeason} • Episode ${epNum}`)}</p>
           </div>
         `;
         item.onclick = (e) => {
@@ -5150,6 +5159,7 @@ async function load() {
         e.stopPropagation();
         if (barSettingsMenu) barSettingsMenu.hidden = true;
         if (barVolPopup) barVolPopup.hidden = true;
+        if (audioSubsModal) audioSubsModal.hidden = true;
         const opening = epDrawerEl.hidden;
         epDrawerEl.hidden = !opening;
         if (opening) {
