@@ -682,14 +682,14 @@
 
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v256').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v257').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-59-turso')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-60-turso')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/details.js?v=v256"></script>
-<script type="module" src="assets/maintenance.js?v=v256"></script>
+<script type="module" src="assets/details.js?v=v257"></script>
+<script type="module" src="assets/maintenance.js?v=v257"></script>
 </body>
 </html>
 

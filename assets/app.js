@@ -1,4 +1,4 @@
-import { supabase, fetchAllRows } from './supabase.js?v=v256';
+import { supabase, fetchAllRows } from './supabase.js?v=v257';
 window.__novaAppLoaded = true;
 
 function novaSlugify(text) {
@@ -348,6 +348,7 @@ function toggleFavorite(id) {
   const current = favorites();
   const next = current.includes(sid) ? current.filter(x => x !== sid) : [sid, ...current];
   write('nova_favorites', next);
+  updateWatchlistBtnUI();
   return next.includes(sid);
 }
 
@@ -528,13 +529,26 @@ function renderCategoryPills() {
 }
 
 function updateWatchlistBtnUI() {
+  const favCount = favorites().length;
   const btn = $('watchlistFilterBtn');
   if (btn) {
     const cube = btn.querySelector('div');
+    const icon = cube ? cube.querySelector('.material-symbols-outlined') : null;
     if (cube) {
       cube.className = watchlistOnly
-        ? 'w-8 h-8 rounded bg-white text-[#E50914] flex items-center justify-center shadow-lg ring-2 ring-[#E50914] transition-all'
-        : 'w-8 h-8 rounded bg-gradient-to-br from-[#E50914] to-[#99050d] flex items-center justify-center text-white shadow border border-white/20 group-hover:ring-2 group-hover:ring-white transition-all';
+        ? 'relative w-9 h-9 rounded-full bg-[#E50914] text-white flex items-center justify-center shadow-[0_0_16px_rgba(229,9,20,0.65)] ring-2 ring-white/80 transition-all'
+        : 'relative w-9 h-9 rounded-full hover:bg-white/10 text-white flex items-center justify-center transition-all';
+    }
+    if (icon) {
+      icon.style.fontVariationSettings = `'FILL' ${watchlistOnly || favCount > 0 ? 1 : 0}`;
+    }
+    const badge = $('headerSavedBadge');
+    if (badge) {
+      badge.textContent = favCount > 99 ? '99+' : String(favCount);
+      badge.hidden = favCount <= 0;
+      badge.className = watchlistOnly
+        ? 'absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-white text-[#E50914] text-[9px] font-black flex items-center justify-center ring-2 ring-black'
+        : 'absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#E50914] text-white text-[9px] font-black flex items-center justify-center ring-2 ring-black';
     }
   }
   const deskNav = $('desktopMyListNav');
@@ -2163,6 +2177,13 @@ const toggleWatchlistView = () => {
 if ($('watchlistFilterBtn')) {
   $('watchlistFilterBtn').addEventListener('click', toggleWatchlistView);
 }
+try {
+  const sp = new URLSearchParams(location.search);
+  if (sp.get('saved') === '1' || location.hash === '#saved') {
+    watchlistOnly = true;
+  }
+} catch {}
+updateWatchlistBtnUI();
 if ($('mobileBottomWatchlistBtn')) {
   $('mobileBottomWatchlistBtn').addEventListener('click', toggleWatchlistView);
 }
