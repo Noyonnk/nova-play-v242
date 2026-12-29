@@ -17,8 +17,8 @@ import {
   encodeVirtualId,
   decodeVirtualId,
   lookupVirtualIdBySlug
-} from './tmdb.js?v=v263';
-import { supabase } from './supabase.js?v=v263';
+} from './tmdb.js?v=v264';
+import { supabase } from './supabase.js?v=v264';
 
 const $ = id => document.getElementById(id);
 const root = $('detailContent');
@@ -4304,8 +4304,12 @@ async function load() {
           return;
         }
 
-        // Stage 3 (11.0s frozen with zero frames rendered): switch iOS to Apple Native HLS or failover to backup server
-        if (stallMs >= 11000 && recoveryStage < 3 && !hasEverProgressed) {
+        // Stage 3: switch iOS to Apple Native HLS or failover to backup server.
+        // Never abort an actively downloading Hindi stream at 11s into English — allow up to 20s while networkState === NETWORK_LOADING.
+        const isHindiSrc = classifyAudioBucket(`${srcObj.language || ''} ${srcObj.label || ''}`) === 'hindi';
+        const isActivelyFetching = videoEl.networkState === 2;
+        const stage3LimitMs = (isHindiSrc && isActivelyFetching) ? 20000 : 11000;
+        if (stallMs >= stage3LimitMs && recoveryStage < 3 && !hasEverProgressed) {
           recoveryStage = 3;
           stopPlaybackWatchdog();
           if (hasNativeAppleHls && activeHlsInstance && /^https?:\/\//i.test(srcObj.url)) {
@@ -4315,6 +4319,11 @@ async function load() {
             return;
           }
           if (sourceIdx + 1 < bundle.sources.length) {
+            const nextSrc = bundle.sources[sourceIdx + 1];
+            const nextIsHindi = classifyAudioBucket(`${nextSrc?.language || ''} ${nextSrc?.label || ''}`) === 'hindi';
+            if (isHindiSrc && !nextIsHindi) {
+              showPlayerToast('Hindi server slow • Switching to backup audio', 'graphic_eq');
+            }
             mountCustomBundleSource(bundle, sourceIdx + 1, seekSec, tokenGuard);
           } else {
             if (bundle.provider) failedProviders.add(bundle.provider);

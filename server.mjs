@@ -453,6 +453,44 @@ function optimizeMasterAudioLines(rawLines) {
   return result;
 }
 
+function optimizeMasterStartupVariantOrder(lines) {
+  if (!Array.isArray(lines) || lines.length < 4) return lines;
+  const variants = [];
+  const otherPrefix = [];
+  const otherSuffix = [];
+  let seenAnyVariant = false;
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (/^#EXT-X-STREAM-INF:/i.test(t)) {
+      let uriIdx = i + 1;
+      while (uriIdx < lines.length && (!lines[uriIdx].trim() || lines[uriIdx].trim().startsWith('#'))) {
+        uriIdx++;
+      }
+      if (uriIdx < lines.length) {
+        seenAnyVariant = true;
+        const bwM = t.match(/BANDWIDTH=(\d+)/i);
+        variants.push({
+          bw: bwM ? Number(bwM[1]) : 99999999,
+          block: lines.slice(i, uriIdx + 1)
+        });
+        i = uriIdx;
+        continue;
+      }
+    }
+    if (!seenAnyVariant) otherPrefix.push(lines[i]);
+    else otherSuffix.push(lines[i]);
+  }
+  // Apple AVPlayer always fetches variant #0 first: if variant #0 is heavy (>=2.5 Mbps) and a lighter rendition exists,
+  // place the lightest rendition first so playback starts instantaneously (matches warmHlsSourceForFastStream RAM prefetch!)
+  if (variants.length >= 2 && variants[0].bw >= 2500000) {
+    const sorted = [...variants].sort((a, b) => a.bw - b.bw);
+    if (sorted[0].bw < 1800000 && sorted[0] !== variants[0]) {
+      return [...otherPrefix, ...sorted.flatMap(v => v.block), ...otherSuffix];
+    }
+  }
+  return lines;
+}
+
 function convertM3u8ForProxy(m3u8Text, baseUrl, refererUrl, headersJson = '', proxyAllSegments = false, proxyPath = '/api/hls-proxy', audioPid = 0) {
   const shortRef = compactReferer(refererUrl);
   const refParam = shortRef ? `&ref=${encodeURIComponent(shortRef)}` : '';
@@ -461,7 +499,9 @@ function convertM3u8ForProxy(m3u8Text, baseUrl, refererUrl, headersJson = '', pr
   const apidParam = audioPid > 0 ? `&apid=${audioPid}` : '';
   const cleanText = String(m3u8Text || '').replace(/^\uFEFF/, '');
   const rawLines = cleanText.split(/\r?\n/);
-  const lines = proxyPath === '/api/hls-proxy' ? optimizeMasterAudioLines(rawLines) : rawLines;
+  const lines = proxyPath === '/api/hls-proxy'
+    ? optimizeMasterStartupVariantOrder(optimizeMasterAudioLines(rawLines))
+    : rawLines;
   const outLines = [];
   let prevWasStreamInf = false;
   let prevWasExtInf = false;
@@ -518,19 +558,28 @@ function convertM3u8ForProxy(m3u8Text, baseUrl, refererUrl, headersJson = '', pr
     }
 
     const looksLikePlaylist = !isMediaSegLine && (isVariantLine || /(\.m3u8(\?|&|%3F|$)|\/playlist\/)/i.test(absLineUrl));
-    const isDirectCorsCdnSeg =
-      !proxyAllSegments &&
+    const isDirectVideoTsCdn =
       audioPid <= 0 &&
       proxyPath === '/api/hls-proxy' &&
-      /(vix-content\.net\/|tiktokcdn\.com\/)/i.test(absLineUrl) &&
-      !looksLikePlaylist;
+      !looksLikePlaylist &&
+      /free\.finepulfe\.xyz\//i.test(absLineUrl);
+    const isDirectCorsCdnSeg =
+      isDirectVideoTsCdn ||
+      (!proxyAllSegments &&
+        audioPid <= 0 &&
+        proxyPath === '/api/hls-proxy' &&
+        /(vix-content\.net\/|tiktokcdn\.com\/)/i.test(absLineUrl) &&
+        !looksLikePlaylist);
 
     if (isDirectCorsCdnSeg) {
       outLines.push(absLineUrl);
     } else {
       const encUrl = encodeURIComponent(absLineUrl);
       const suffix = looksLikePlaylist ? '/playlist.m3u8' : '/seg';
-      outLines.push(`${proxyPath}${suffix}?url=${encUrl}${refParam}${hdrParam}${segFlag}${apidParam}`);
+      const isHeaderlessSegCdn = !looksLikePlaylist && /(?:img\d*\.(?:hscow|fcxmb)\.com|vedge\.cursed\.st|free\.finepulfe\.xyz)\//i.test(absLineUrl);
+      const effRefParam = isHeaderlessSegCdn ? '' : refParam;
+      const effHdrParam = isHeaderlessSegCdn ? '' : hdrParam;
+      outLines.push(`${proxyPath}${suffix}?url=${encUrl}${effRefParam}${effHdrParam}${segFlag}${apidParam}`);
     }
   }
 
@@ -653,7 +702,7 @@ const HLS_MANIFEST_CACHE_MAX = 35;
 const hlsSegMemCache = new Map(); // targetUrl -> { ts, buf, ct }
 const HLS_SEG_CACHE_TTL = 60 * 1000;
 const HLS_SEG_CACHE_MAX = 8;
-const HLS_SEG_MAX_BYTES = 1258291; // ~1.2 MB max per cached segment (keeps total seg RAM < 10 MB)
+const HLS_SEG_MAX_BYTES = 1677721; // ~1.6 MB max per cached segment (keeps total seg RAM < 13 MB)
 
 function getHlsSegCache(targetUrl) {
   if (!targetUrl) return null;
@@ -924,6 +973,21 @@ function filterMasterM3u8ByQualityTier(m3u8Text, qualityFilter) {
   return [...cleanHeader, picked.infLine, picked.uriLine, ''].join('\n');
 }
 
+function buildSynthMultiQualMasterM3u8({ v480 = '', v720 = '', headersJson = '', proxySegs = true, audioPid = 0, prefer480 = false } = {}) {
+  const hdrParam = headersJson ? `&headers=${encodeURIComponent(headersJson)}` : '';
+  const segFlag = proxySegs ? '&segs=1' : '';
+  const apidParam = audioPid > 0 ? `&apid=${audioPid}` : '';
+  const makeVarUrl = (raw) => `/api/hls-proxy/playlist.m3u8?url=${encodeURIComponent(raw)}${hdrParam}${segFlag}${apidParam}`;
+  const v480Block = v480
+    ? `#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=854x480,NAME="480p"\n${makeVarUrl(v480)}`
+    : '';
+  const v720Block = v720
+    ? `#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,NAME="720p"\n${makeVarUrl(v720)}`
+    : '';
+  const blocks = prefer480 ? [v480Block, v720Block] : [v720Block, v480Block];
+  return ['#EXTM3U', '#EXT-X-VERSION:3', ...blocks.filter(Boolean), ''].join('\n');
+}
+
 async function handleHlsProxy(req, res, searchParams, isLiveTv = false, rawRel = '') {
   const targetUrl = searchParams.get('url') || '';
   let refUrl = searchParams.get('ref') || '';
@@ -932,6 +996,30 @@ async function handleHlsProxy(req, res, searchParams, isLiveTv = false, rawRel =
   const rawMode = isLiveTv && searchParams.get('raw') === '1';
   const audioPid = !isLiveTv ? (parseInt(searchParams.get('apid') || '0', 10) || 0) : 0;
   const qualityFilter = !isLiveTv ? String(searchParams.get('q') || '').trim() : '';
+
+  // Stateless synthetic adaptive Master M3U8 (e.g. Castle 480p + 720p Hindi/English with ?q= & &apid= support!)
+  if (!isLiveTv && /\/synth-master\.m3u8$/i.test(rawRel)) {
+    const v480 = String(searchParams.get('v480') || '').trim();
+    const v720 = String(searchParams.get('v720') || '').trim();
+    const prefer480 = searchParams.get('prefer480') === '1';
+    if ((!v480 || !/^https?:\/\//i.test(v480)) && (!v720 || !/^https?:\/\//i.test(v720))) {
+      return sendBuffer(req, res, 400, 'text/plain; charset=utf-8', Buffer.from('Invalid synthetic master variants'));
+    }
+    let m3u8 = buildSynthMultiQualMasterM3u8({
+      v480: /^https?:\/\//i.test(v480) ? v480 : '',
+      v720: /^https?:\/\//i.test(v720) ? v720 : '',
+      headersJson,
+      proxySegs: true,
+      audioPid,
+      prefer480
+    });
+    if (qualityFilter) {
+      m3u8 = filterMasterM3u8ByQualityTier(m3u8, qualityFilter);
+    }
+    const rawBuf = Buffer.from(m3u8, 'utf8');
+    const gzBuf = zlib.gzipSync(rawBuf, { level: 5 });
+    return sendGzippableBuffer(req, res, 200, 'application/vnd.apple.mpegurl; charset=utf-8', rawBuf, gzBuf, 'public, max-age=30');
+  }
 
   if (!targetUrl.trim() || !/^https?:\/\//i.test(targetUrl)) {
     return sendBuffer(req, res, 400, 'text/plain; charset=utf-8', Buffer.from('Invalid target url'));
@@ -2567,7 +2655,7 @@ async function fetchSegmentSampleOrFull(targetUrl, extraHdrs = {}, refUrl = '', 
       }
     }
     const bytes = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, total);
-    return { bytes, complete, contentType };
+    return { bytes, complete, contentType, segBytes: cl || bytes.length };
   } finally {
     clearTimeout(timer);
   }
@@ -2583,11 +2671,13 @@ async function verifyAndCacheFirstMediaSegment(rewrittenMediaM3u8, fallbackHdrs 
 
   const cached = getHlsSegCache(target.targetUrl);
   let bytes = cached?.buf || null;
+  let segBytes = bytes ? bytes.length : 0;
   let wasLargeSegment = false;
   if (!bytes) {
     const up = await fetchSegmentSampleOrFull(target.targetUrl, target.extraHdrs, target.refUrl, timeoutMs);
     bytes = up?.bytes || null;
     if (!bytes || !bytes.length) throw new Error('First video segment returned empty body');
+    segBytes = Number(up.segBytes || bytes.length || 0);
     wasLargeSegment = !up.complete;
     if (target.cacheable && up.complete && bytes.length <= HLS_SEG_MAX_BYTES && isPlayableHlsSegmentBytes(bytes, isAesEncrypted)) {
       const ct = sniffMediaContentType(bytes, up.contentType, target.targetUrl);
@@ -2611,7 +2701,8 @@ async function verifyAndCacheFirstMediaSegment(rewrittenMediaM3u8, fallbackHdrs 
   const tsAudio = isAesEncrypted ? { pmtPid: -1, audioTracks: [] } : inspectMpegTsAudioTracks(bytes);
   return {
     pmtPid: tsAudio.pmtPid || -1,
-    detectedAudioTracks: Array.isArray(tsAudio.audioTracks) ? tsAudio.audioTracks : []
+    detectedAudioTracks: Array.isArray(tsAudio.audioTracks) ? tsAudio.audioTracks : [],
+    segBytes
   };
 }
 
@@ -2637,7 +2728,7 @@ async function warmChildPlaylistAndSegs(childProxyUrl, timeoutMs = 5500, { verif
     } else {
       triggerFirstSegsPrefetchFromMediaM3u8(cachedText);
     }
-    return { text: cachedText, detectedAudioTracks: segInfo?.detectedAudioTracks || [] };
+    return { text: cachedText, detectedAudioTracks: segInfo?.detectedAudioTracks || [], segBytes: segInfo?.segBytes || 0 };
   }
 
   const u = new URL(childProxyUrl, 'http://localhost');
@@ -2671,7 +2762,7 @@ async function warmChildPlaylistAndSegs(childProxyUrl, timeoutMs = 5500, { verif
     triggerFirstSegsPrefetchFromMediaM3u8(rewritten);
   }
   if (cacheKey) putHlsManifestCache(cacheKey, Buffer.from(rewritten, 'utf8'));
-  return { text: rewritten, detectedAudioTracks: segInfo?.detectedAudioTracks || [] };
+  return { text: rewritten, detectedAudioTracks: segInfo?.detectedAudioTracks || [], segBytes: segInfo?.segBytes || 0 };
 }
 
 function parseMasterVariantsAndAudio(rewrittenMaster) {
@@ -2736,6 +2827,7 @@ async function warmHlsSourceForFastStream(rawUrl, headers = {}, metaFields = {},
   }
 
   let detectedAudioTracks = [];
+  let seg0Bytes = 0;
   const hasMasterAudioRenditions = /^#EXT-X-MEDIA:[^\n]*TYPE=AUDIO/im.test(rewrittenMaster);
 
   if (/#EXT-X-STREAM-INF/i.test(rewrittenMaster)) {
@@ -2750,6 +2842,7 @@ async function warmHlsSourceForFastStream(rawUrl, headers = {}, metaFields = {},
           ? warmChildPlaylistAndSegs(audioUris[0].url, 5000).catch(() => {})
           : Promise.resolve()
       ]);
+      seg0Bytes = Number(lowestWarm?.segBytes || 0);
       if (!hasMasterAudioRenditions && Array.isArray(lowestWarm?.detectedAudioTracks)) {
         detectedAudioTracks = lowestWarm.detectedAudioTracks;
       }
@@ -2765,6 +2858,7 @@ async function warmHlsSourceForFastStream(rawUrl, headers = {}, metaFields = {},
   } else {
     // Single-level media playlist (e.g. Atlas 1080p, Castle, Lyra, Elara) -> strictly verify real first video segment bytes & inspect PMT audio PIDs!
     const segInfo = await verifyAndCacheFirstMediaSegment(rewrittenMaster, cleanHdrs, ref, 4500);
+    seg0Bytes = Number(segInfo?.segBytes || 0);
     if (Array.isArray(segInfo?.detectedAudioTracks)) {
       detectedAudioTracks = segInfo.detectedAudioTracks;
     }
@@ -2781,7 +2875,8 @@ async function warmHlsSourceForFastStream(rawUrl, headers = {}, metaFields = {},
     label: metaFields.label || metaFields.language || 'Original',
     _rewrittenM3u8: rewrittenMaster,
     _hasMasterAudioRenditions: hasMasterAudioRenditions,
-    _detectedAudioTracks: detectedAudioTracks
+    _detectedAudioTracks: detectedAudioTracks,
+    _seg0Bytes: seg0Bytes
   };
 }
 
@@ -2815,7 +2910,7 @@ function addAudioPidToRewrittenM3u8(m3u8Text, audioPid) {
 
 function stripInternalSourceMeta(src) {
   if (!src || typeof src !== 'object') return src;
-  const { _rewrittenM3u8, _hasMasterAudioRenditions, _detectedAudioTracks, ...clean } = src;
+  const { _rewrittenM3u8, _hasMasterAudioRenditions, _detectedAudioTracks, _seg0Bytes, ...clean } = src;
   return clean;
 }
 
@@ -2824,9 +2919,26 @@ function expandMuxedAudioSources(warmedSrc, origLang = '') {
   const fullM3u8 = String(warmedSrc._rewrittenM3u8 || warmedSrc.inlineM3u8Text || '');
   const tracks = Array.isArray(warmedSrc._detectedAudioTracks) ? warmedSrc._detectedAudioTracks : [];
   const hasMasterAudio = Boolean(warmedSrc._hasMasterAudioRenditions);
+  const seg0Bytes = Number(warmedSrc._seg0Bytes || 0);
   const baseSrc = stripInternalSourceMeta(warmedSrc);
+  if (seg0Bytes > 0) baseSrc.seg0Bytes = seg0Bytes;
 
-  if (!baseSrc.isHls || hasMasterAudio || !fullM3u8) {
+  if (!baseSrc.isHls || !fullM3u8) {
+    return [baseSrc];
+  }
+
+  // Trust explicit #EXT-X-MEDIA:TYPE=AUDIO declarations over potentially stale Turso labels
+  // (e.g. bingr/free.finepulfe.xyz streams tagged 'Hindi' that actually contain only English + French!)
+  if (hasMasterAudio) {
+    const masterHasHi = /TYPE=AUDIO[^\n]*(?:LANGUAGE="hi"|LANGUAGE="hin"|NAME="[^"]*hindi)/i.test(fullM3u8);
+    const masterHasEn = /TYPE=AUDIO[^\n]*(?:LANGUAGE="en"|LANGUAGE="eng"|NAME="[^"]*english)/i.test(fullM3u8);
+    if (masterHasHi) {
+      baseSrc.language = 'Hindi';
+      baseSrc.label = masterHasEn ? 'Hindi • English' : 'Hindi';
+    } else if (/hindi|\bhi\b/i.test(`${baseSrc.language || ''} ${baseSrc.label || ''}`)) {
+      baseSrc.language = masterHasEn ? 'English' : 'Original';
+      baseSrc.label = baseSrc.language;
+    }
     return [baseSrc];
   }
 
@@ -2855,8 +2967,8 @@ function expandMuxedAudioSources(warmedSrc, origLang = '') {
     }
   }
 
-  // Single-audio MPEG-TS stream with generic 'Original' label: refine from ISO-639-2 PMT tag if explicit
-  if (tracks.length === 1 && (!baseSrc.language || /^(original|unknown|default|auto)$/i.test(baseSrc.language))) {
+  // Single-audio MPEG-TS stream: refine or correct from explicit ISO-639-2 PMT language tag
+  if (tracks.length === 1) {
     const code = String(tracks[0].lang || '').toLowerCase();
     if (code === 'hin' || code === 'hi') {
       baseSrc.language = 'Hindi';
@@ -2890,9 +3002,14 @@ function finalizeProviderHlsSources(warmedList, origLang = '', maxSources = 4) {
     seenUrls.add(s.url);
     deduped.push(s);
   }
-  // Stable sort: Hindi FIRST (0), then English (1), then Original (2), preserving server priority within each language
-  const indexed = deduped.map((src, idx) => ({ src, idx, rank: langSortRank(src) }));
-  indexed.sort((a, b) => (a.rank - b.rank) || (a.idx - b.idx));
+  // Stable sort: Hindi FIRST (0), then English (1), then Original (2), preferring fast small-seg0 streams within same language!
+  const indexed = deduped.map((src, idx) => ({
+    src,
+    idx,
+    rank: langSortRank(src),
+    heavy: (Number(src?.seg0Bytes || 0) > 1500000) ? 1 : 0
+  }));
+  indexed.sort((a, b) => (a.rank - b.rank) || (a.heavy - b.heavy) || (a.idx - b.idx));
   const perBucketCount = new Map();
   const finalList = [];
   for (const item of indexed) {
@@ -3025,8 +3142,9 @@ function extractCanonicalUpstreamStreamKey(rawUrl) {
   if (!target) return '';
   try {
     const parsed = new URL(target, 'http://localhost');
-    if ((parsed.pathname.startsWith('/api/hls-proxy') || parsed.pathname.startsWith('/api/media-proxy')) && parsed.searchParams.get('url')) {
-      target = parsed.searchParams.get('url');
+    const innerUrl = parsed.searchParams.get('url') || parsed.searchParams.get('v720') || parsed.searchParams.get('v480');
+    if ((parsed.pathname.startsWith('/api/hls-proxy') || parsed.pathname.startsWith('/api/media-proxy')) && innerUrl) {
+      target = innerUrl;
     }
     const u = new URL(target);
     const keptQs = [];
@@ -3317,16 +3435,72 @@ async function resolveFastProviderOnServerInner(provider, mediaType, tmdbId, s, 
     if (!pickSources.length) {
       throw new Error('Castle no Hindi track');
     }
-    const settled = await Promise.allSettled(
-      pickSources.map(st =>
-        warmHlsSourceForFastStream(st.url, st.headers || {}, {
-          quality: st.quality || '1080p HD',
-          language: st.language || 'Original',
-          label: st.label || st.language || 'Original',
-          proxyAllSegments: true
-        }, 7500)
-      )
-    );
+    const warmCastleSource = async (st) => {
+      const baseMeta = {
+        quality: st.quality || '720p HD',
+        language: st.language || 'Original',
+        label: st.label || st.language || 'Original',
+        proxyAllSegments: true
+      };
+      if (st.altUrl480 && st.altUrl480 !== st.url) {
+        const [r720, r480] = await Promise.allSettled([
+          warmHlsSourceForFastStream(st.url, st.headers || {}, { ...baseMeta, quality: '720p HD' }, 7000),
+          warmHlsSourceForFastStream(st.altUrl480, st.headers || {}, { ...baseMeta, quality: '480p' }, 7000)
+        ]);
+        const w720 = r720.status === 'fulfilled' && r720.value?.url ? r720.value : null;
+        const w480 = r480.status === 'fulfilled' && r480.value?.url ? r480.value : null;
+        if (w720 && w480) {
+          const seg720 = Number(w720._seg0Bytes || 0);
+          const seg480 = Number(w480._seg0Bytes || 0);
+          const prefer480 = seg720 > 1250000 && seg480 > 0 && seg480 < seg720;
+          const isHeaderless = /img\d*\.(?:hscow|fcxmb)\.com\//i.test(st.url) && /img\d*\.(?:hscow|fcxmb)\.com\//i.test(st.altUrl480);
+          const cleanHdrs = isHeaderless ? {} : sanitizeServerHeaders(st.headers || {});
+          const hdrsJson = Object.keys(cleanHdrs).length ? JSON.stringify(cleanHdrs) : '';
+          const synthUrl = `/api/hls-proxy/synth-master.m3u8?v480=${encodeURIComponent(st.altUrl480)}&v720=${encodeURIComponent(st.url)}${prefer480 ? '&prefer480=1' : ''}${hdrsJson ? `&headers=${encodeURIComponent(hdrsJson)}` : ''}&segs=1`;
+          const synthM3u8 = buildSynthMultiQualMasterM3u8({
+            v480: st.altUrl480,
+            v720: st.url,
+            headersJson: hdrsJson,
+            proxySegs: true,
+            audioPid: 0,
+            prefer480
+          });
+          const primaryW = prefer480 ? w480 : w720;
+          const tracks = (primaryW._detectedAudioTracks?.length ? primaryW._detectedAudioTracks : (w720._detectedAudioTracks || w480._detectedAudioTracks || []));
+          // Pre-seed child manifest cache with detected Hindi/English PIDs so first playlist request is a 0ms RAM HIT!
+          if (tracks.length >= 2 && primaryW._rewrittenM3u8) {
+            const primaryRawUrl = prefer480 ? st.altUrl480 : st.url;
+            const picks = selectPreferredMuxedAudioTracks(tracks, origLang);
+            for (const pk of picks) {
+              const childProxy = `/api/hls-proxy/playlist.m3u8?url=${encodeURIComponent(primaryRawUrl)}${hdrsJson ? `&headers=${encodeURIComponent(hdrsJson)}` : ''}&segs=1&apid=${pk.pid}`;
+              const cKey = makeManifestCacheKeyFromProxyUrl(childProxy);
+              if (cKey) {
+                putHlsManifestCache(cKey, Buffer.from(addAudioPidToRewrittenM3u8(primaryW._rewrittenM3u8, pk.pid), 'utf8'));
+              }
+            }
+          }
+          return {
+            url: synthUrl,
+            fallbackUrl: synthUrl,
+            inlineM3u8Text: synthM3u8,
+            isHls: true,
+            proxyAllSegments: true,
+            quality: prefer480 ? '720p/480p' : '720p HD',
+            language: baseMeta.language,
+            label: baseMeta.label,
+            _rewrittenM3u8: synthM3u8,
+            _hasMasterAudioRenditions: false,
+            _detectedAudioTracks: tracks,
+            _seg0Bytes: prefer480 ? seg480 : seg720
+          };
+        }
+        if (w480) return w480;
+        if (w720) return w720;
+        throw new Error('Castle both 720p and 480p failed');
+      }
+      return warmHlsSourceForFastStream(st.url, st.headers || {}, baseMeta, 7500);
+    };
+    const settled = await Promise.allSettled(pickSources.map(warmCastleSource));
     const rawWarmed = settled.filter(r => r.status === 'fulfilled' && r.value?.url).map(r => r.value);
     const sources = finalizeProviderHlsSources(rawWarmed, origLang, 4);
     if (!sources.length) throw new Error('Castle manifest check failed');
@@ -3437,29 +3611,55 @@ async function resolveFastProviderOnServerInner(provider, mediaType, tmdbId, s, 
     if (!row || !Array.isArray(row.streams) || !row.streams.length) {
       throw new Error('Turso imported stream not found');
     }
+    const nowSec = Math.floor(Date.now() / 1000);
     const rawFiltered = row.streams
       .filter((st) => {
         if (!st || !st.url || !/^https?:\/\//i.test(st.url)) return false;
         if (st.isEmbed || st.format === 'embed') return false;
         if (/\.(mkv|mpd|zip|rar|7z)(\?|"|$|%22)/i.test(st.url)) return false;
         if (/aoneroom\.com\/other\/|b164fbfb4347792950bdfbfb563d39d9|80da52722ee7de7a4303290af6783424|index_preview|01_erotic/i.test(st.url)) return false;
+        // 0ms pre-check: skip already-expired signed tokens & CF-locked streamrip proxy URLs BEFORE slicing!
+        const expSec = extractUrlExpiryEpochSec(st.url);
+        if (expSec > 0 && expSec <= nowSec) return false;
+        if (/proxy\.streamrip\.fun\//i.test(st.url)) return false;
         return true;
       });
-    // Put reliable HLS streams ahead of direct pixeldrain/4khdhub downloads (99% of pixeldrain links are MKV/ZIP)
-    const playableCandidates = [
-      ...rawFiltered.filter(st => !(st.provider === '4khdhub' || /pixeldrain\.(dev|com)\/api\/file\//i.test(st.url))),
-      ...rawFiltered.filter(st => st.provider === '4khdhub' || /pixeldrain\.(dev|com)\/api\/file\//i.test(st.url))
-    ].slice(0, 5);
-    if (!playableCandidates.length) {
-      throw new Error('Turso imported stream has no direct HLS/MP4 URLs');
+
+    // Prioritize real Hindi HLS streams FIRST (preventing .slice() from ever dropping Hindi at index >= 5!),
+    // followed by fast English/Original HLS, then free.finepulfe.xyz, then pixeldrain last.
+    const scoreTursoCandidate = (st) => {
+      const u = String(st.url || '');
+      const isPixel = st.provider === '4khdhub' || /pixeldrain\.(dev|com)\/api\/file\//i.test(u);
+      if (isPixel) return 5;
+      const isFinepulfe = /free\.finepulfe\.xyz\//i.test(u);
+      const isHi = Boolean(st.isHindi || /hindi|\bhi\b/i.test(`${st.language || ''} ${st.audio || ''} ${st.label || ''}`));
+      const isHeavy720 = /\/hls\/[^/]+\/720\//i.test(u);
+      if (isHi && !isFinepulfe && !isHeavy720) return 0;
+      if (isHi && !isFinepulfe) return 1;
+      if (!isFinepulfe) return 2;
+      return isHi ? 3 : 4;
+    };
+    const ranked = rawFiltered
+      .map((st, idx) => ({ st, idx, prio: scoreTursoCandidate(st) }))
+      .sort((a, b) => (a.prio - b.prio) || (a.idx - b.idx))
+      .map(x => x.st);
+
+    // Pick up to 3 distinct-host/language top candidates (at least 1 Hindi + 1 English/Other when both exist)
+    const playableCandidates = [];
+    const hiFirst = ranked.find(st => st.isHindi || /hindi|\bhi\b/i.test(`${st.language || ''} ${st.audio || ''} ${st.label || ''}`));
+    if (hiFirst) playableCandidates.push(hiFirst);
+    const nonHiFirst = ranked.find(st => st !== hiFirst && !(st.isHindi || /hindi|\bhi\b/i.test(`${st.language || ''} ${st.audio || ''} ${st.label || ''}`)));
+    if (nonHiFirst) playableCandidates.push(nonHiFirst);
+    for (const st of ranked) {
+      if (playableCandidates.length >= 3) break;
+      if (!playableCandidates.includes(st)) playableCandidates.push(st);
     }
-    // Probe sequentially (stopping as soon as we have 1-2 verified live streams) to stay ultra-fast & low-RAM on Bot-Keep
-    const nowSec = Math.floor(Date.now() / 1000);
-    const rawWarmed = [];
-    for (let idx = 0; idx < playableCandidates.length; idx++) {
-      const st = playableCandidates[idx];
-      const expSec = extractUrlExpiryEpochSec(st.url);
-      if (expSec > 0 && expSec <= nowSec) continue; // 0ms pre-check: skip already-expired signed tokens immediately!
+    if (!playableCandidates.length) {
+      throw new Error('Turso imported stream has no live non-expired HLS/MP4 URLs');
+    }
+
+    // Probe top 2-3 Turso candidates IN PARALLEL (2-3x faster than sequential loop!)
+    const warmTursoCandidate = async (st, idx) => {
       const hdrs = (st.headers && typeof st.headers === 'object' && Object.keys(st.headers).length)
         ? st.headers
         : (row.headers || {});
@@ -3467,30 +3667,22 @@ async function resolveFastProviderOnServerInner(provider, mediaType, tmdbId, s, 
       const normLang = normalizeServerTrackLang(rawLang, origLang, 'Original');
       const label = st.label || (st.provider ? `${normLang} (${st.provider})` : normLang);
       const isDirectMp4 = st.format === 'mp4' || st.type === 'mp4' || /\.(mp4|webm)(\?|$)/i.test(st.url) || /pixeldrain\.(dev|com)\/api\/file\//i.test(st.url);
-      try {
-        const warmed = isDirectMp4
-          ? await probeDirectMp4SourceForFastStream(st.url, hdrs, {
-              quality: st.quality || row.primary_quality || '1080p HD',
-              language: normLang,
-              label
-            }, 5000)
-          : await warmHlsSourceForFastStream(st.url, hdrs, {
-              quality: st.quality || row.primary_quality || '1080p HD',
-              language: normLang,
-              label,
-              proxyAllSegments: true
-            }, 7500);
-        if (warmed?.url) {
-          rawWarmed.push(warmed);
-          // Once we have a live Hindi track (or 2 live tracks, or 1 live track and no extra Hindi candidates left), return immediately!
-          const gotHindi = rawWarmed.some(w => /hindi|\bhi\b/i.test(`${w.language} ${w.label}`));
-          const remainingHasHindi = playableCandidates.slice(idx + 1).some(c => c.isHindi || /hindi|\bhi\b/i.test(`${c.language || ''} ${c.label || ''}`));
-          if (rawWarmed.length >= 2 || (rawWarmed.length >= 1 && (gotHindi || !remainingHasHindi))) {
-            break;
-          }
-        }
-      } catch {}
-    }
+      return isDirectMp4
+        ? probeDirectMp4SourceForFastStream(st.url, hdrs, {
+            quality: st.quality || row.primary_quality || '1080p HD',
+            language: normLang,
+            label
+          }, 5000)
+        : warmHlsSourceForFastStream(st.url, hdrs, {
+            quality: st.quality || row.primary_quality || '1080p HD',
+            language: normLang,
+            label,
+            proxyAllSegments: true
+          }, 7000);
+    };
+
+    const settled = await Promise.allSettled(playableCandidates.map((st, idx) => warmTursoCandidate(st, idx)));
+    const rawWarmed = settled.filter(r => r.status === 'fulfilled' && r.value?.url).map(r => r.value);
     const sources = finalizeProviderHlsSources(rawWarmed, origLang, 4);
     if (!sources.length) {
       throw new Error('Turso imported stream token expired or region-fenced on server');
@@ -3524,7 +3716,12 @@ function rewarmCachedBundleInBackground(bundle) {
   if (!firstSrc?.isHls || !firstSrc.url) return;
   try {
     const u = new URL(firstSrc.url, 'http://localhost');
-    const rawTarget = u.searchParams.get('url') || '';
+    const isSynth = /\/synth-master\.m3u8$/i.test(u.pathname);
+    const rawTarget = isSynth
+      ? (u.searchParams.get('prefer480') === '1'
+          ? (u.searchParams.get('v480') || u.searchParams.get('v720') || '')
+          : (u.searchParams.get('v720') || u.searchParams.get('v480') || ''))
+      : (u.searchParams.get('url') || '');
     const hdrJson = u.searchParams.get('headers') || '';
     const ref = u.searchParams.get('ref') || '';
     const proxyAllSegments = Boolean(firstSrc.proxyAllSegments || u.searchParams.get('segs') === '1');
@@ -3536,7 +3733,10 @@ function rewarmCachedBundleInBackground(bundle) {
         .then((w) => {
           if (firstSrc.audioPid > 0 && w?._rewrittenM3u8) {
             const vM3u8 = addAudioPidToRewrittenM3u8(w._rewrittenM3u8, firstSrc.audioPid);
-            const vKey = makeManifestCacheKeyFromProxyUrl(firstSrc.url);
+            const targetProxyUrl = isSynth
+              ? `/api/hls-proxy/playlist.m3u8?url=${encodeURIComponent(rawTarget)}${hdrJson ? `&headers=${encodeURIComponent(hdrJson)}` : ''}&segs=1&apid=${firstSrc.audioPid}`
+              : firstSrc.url;
+            const vKey = makeManifestCacheKeyFromProxyUrl(targetProxyUrl);
             if (vKey && vM3u8) putHlsManifestCache(vKey, Buffer.from(vM3u8, 'utf8'));
           }
         })
@@ -3654,22 +3854,22 @@ async function resolveFastStreamOnServer({
               throw err;
             });
 
-    // TURSO-FIRST SMART PARALLEL GATE (Hindi-Aware & Low-RAM):
-    // 1. Peek at Turso row (~80ms). If it ALREADY has Hindi (e.g. Bollywood or Hindi dub stored),
-    //    warm ONLY Turso (~400ms, 0 extra providers).
-    // 2. If Turso row is English-only (Hollywood imports), launch Turso + lightweight hindiOnly
-    //    VidRock & Castle IN PARALLEL (3 single-stream fetches, ZERO V8 sandboxes!) with an 8.5s cap
-    //    so Hindi dub arrives overlapped (~2-4s) instead of timing out sequentially on Bot-Keep!
+    // TURSO-FIRST SMART PARALLEL GATE (Hindi-Aware, Fast-Seg0 Preferred & Low-RAM):
+    // 1. Peek at Turso row (~80ms). If it ALREADY has a live, fast non-CF Hindi stream, warm ONLY Turso (~400ms).
+    // 2. If Turso row lacks live fast Hindi (English-only, CF-blocked proxy.streamrip, fake-Hindi finepulfe,
+    //    or bloated 6.8MB /hls/720/ TS), launch Turso + lightweight hindiOnly VidRock & Castle (480p+720p)
+    //    IN PARALLEL right at t=0ms! Prefer fast small-seg0 (<=1.25MB) Hindi over bloated 6.8MB TS!
     if (liveCatalog?.turso?.configured) {
       const tursoPeek = await liveCatalog.turso.getImportedStream(mType, idNum, seasonNum, epNum, {
         bypassCache
       }).catch(() => null);
 
       const nowPeekSec = Math.floor(Date.now() / 1000);
-      const peekHasHindi = Boolean(
+      const peekHasFastHindi = Boolean(
         effOrigLang === 'hi' ||
         (tursoPeek?.streams || []).some((st) => {
           if (!st?.url || st.isEmbed || st.format === 'embed') return false;
+          if (/proxy\.streamrip\.fun\/|free\.finepulfe\.xyz\/|\/hls\/[^/]+\/720\//i.test(st.url)) return false;
           const exp = extractUrlExpiryEpochSec(st.url);
           if (exp > 0 && exp <= nowPeekSec) return false;
           return Boolean(st.isHindi || /hindi|\bhi\b/i.test(`${st.language || ''} ${st.label || ''}`));
@@ -3677,6 +3877,11 @@ async function resolveFastStreamOnServer({
       );
 
       const tursoPromise = launchProv('turso', false).catch(() => null);
+
+      const getBundleHindiSeg0 = (b) => {
+        const hi = (b?.sources || []).find(s => /hindi|\bhi\b/i.test(`${s.language || ''} ${s.label || ''}`));
+        return Number(hi?.seg0Bytes || 0);
+      };
 
       const createHindiHitPromise = () => {
         if (skipVidrock && skipCastle) return null;
@@ -3689,18 +3894,44 @@ async function resolveFastStreamOnServer({
               }
               throw new Error(`${prov} no Hindi`);
             });
-        const hiTasks = [];
-        if (!skipVidrock) hiTasks.push(launchHindiOnly('vidrock'));
-        if (!skipCastle) hiTasks.push(launchHindiOnly('castle'));
-        hiTasks.forEach(p => p.catch(() => {}));
-        if (!hiTasks.length) return null;
-        const p = Promise.any(hiTasks);
-        p.catch(() => {});
-        return p;
+        const vrTask = !skipVidrock ? launchHindiOnly('vidrock') : null;
+        const caTask = !skipCastle ? launchHindiOnly('castle') : null;
+        if (vrTask) vrTask.catch(() => {});
+        if (caTask) caTask.catch(() => {});
+        if (!vrTask && !caTask) return null;
+        if (vrTask && !caTask) return vrTask;
+        if (caTask && !vrTask) return caTask;
+
+        // Smart race: return immediately if winner is Castle OR fast (seg0 <= 1.25 MB).
+        // If VidRock wins first with a heavy >1.25 MB TS (like Harry Potter 6.8 MB), wait up to 2.5s
+        // for Castle's adaptive 480p+720p stream (~553 KB seg0) so playback starts 10x faster!
+        const smartRace = (async () => {
+          const first = await Promise.any([
+            vrTask.then(b => ({ prov: 'vidrock', b })),
+            caTask.then(b => ({ prov: 'castle', b }))
+          ]);
+          const firstSeg0 = getBundleHindiSeg0(first.b);
+          if (first.prov === 'castle' || (firstSeg0 > 0 && firstSeg0 <= 1250000)) {
+            return first.b;
+          }
+          const caResult = await Promise.race([
+            caTask.catch(() => null),
+            new Promise(r => setTimeout(() => r(null), 2500))
+          ]);
+          if (caResult) {
+            const caSeg0 = getBundleHindiSeg0(caResult);
+            if (!firstSeg0 || (caSeg0 > 0 && caSeg0 < firstSeg0)) {
+              return caResult;
+            }
+          }
+          return first.b;
+        })();
+        smartRace.catch(() => {});
+        return smartRace;
       };
 
-      // Start lightweight hindiOnly VidRock & Castle IN PARALLEL right away when Turso row lacks Hindi!
-      let hindiHitPromise = (tursoPeek && !peekHasHindi) ? createHindiHitPromise() : null;
+      // Start lightweight hindiOnly VidRock & Castle IN PARALLEL right away when Turso lacks fast Hindi!
+      let hindiHitPromise = (tursoPeek && !peekHasFastHindi) ? createHindiHitPromise() : null;
 
       const tursoWinner = await tursoPromise;
       if (tursoWinner?.sources?.length) {
@@ -3709,7 +3940,13 @@ async function resolveFastStreamOnServer({
           const hiSrcs = hindiBundle.sources.filter(s => /hindi|\bhi\b/i.test(`${s.language || ''} ${s.label || ''}`));
           const pickHi = hiSrcs.length ? hiSrcs.slice(0, 1) : hindiBundle.sources.slice(0, 1);
           const seenUrls = new Set(pickHi.map(s => s.url));
-          const enSrcs = (baseBundle.sources || []).filter(s => s?.url && !seenUrls.has(s.url)).slice(0, 2);
+          // Keep clean non-Hindi backup sources from Turso (don't keep a slower heavy Hindi duplicate ahead of English)
+          const enSrcs = (baseBundle.sources || [])
+            .filter(s => s?.url && !seenUrls.has(s.url) && !/hindi|\bhi\b/i.test(`${s.language || ''} ${s.label || ''}`))
+            .slice(0, 2);
+          const fallbackSrcs = enSrcs.length
+            ? enSrcs
+            : (baseBundle.sources || []).filter(s => s?.url && !seenUrls.has(s.url)).slice(0, 2);
           const mergedSubs = [...(baseBundle.subtitles || [])];
           const subSeen = new Set(mergedSubs.map(x => x.url));
           for (const sub of (hindiBundle.subtitles || [])) {
@@ -3721,24 +3958,29 @@ async function resolveFastStreamOnServer({
           return {
             ...baseBundle,
             hasHindi: true,
-            hasEnglish: Boolean(baseBundle.hasEnglish) || enSrcs.some(s => /english|\ben\b/i.test(`${s.language || ''} ${s.label || ''}`)),
+            hasEnglish: Boolean(baseBundle.hasEnglish) || fallbackSrcs.some(s => /english|\ben\b/i.test(`${s.language || ''} ${s.label || ''}`)),
             providerLabel: baseBundle.providerLabel.includes('Hindi')
               ? baseBundle.providerLabel
               : baseBundle.providerLabel.replace(/\)$/, ' • Hindi/EN)'),
-            sources: [...pickHi, ...enSrcs],
+            sources: [...pickHi, ...fallbackSrcs],
             subtitles: mergedSubs
           };
         };
 
         let finalBundle = tursoWinner;
         const extraBackups = [];
-        const tursoAlreadyHindi = tursoWinner.sources.some(s => /hindi|\bhi\b/i.test(`${s.language || ''} ${s.label || ''}`)) || effOrigLang === 'hi';
+        const tursoHiSrc = tursoWinner.sources.find(s => /hindi|\bhi\b/i.test(`${s.language || ''} ${s.label || ''}`));
+        const tursoHiSeg0 = Number(tursoHiSrc?.seg0Bytes || 0);
+        const tursoHasFastHindi = Boolean(
+          effOrigLang === 'hi' ||
+          (tursoHiSrc && !(tursoHiSeg0 > 1500000))
+        );
 
-        if (!tursoAlreadyHindi && !hindiHitPromise) {
+        if (!tursoHasFastHindi && !hindiHitPromise) {
           hindiHitPromise = createHindiHitPromise();
         }
 
-        if (!tursoAlreadyHindi && hindiHitPromise) {
+        if (!tursoHasFastHindi && hindiHitPromise) {
           const remainingMs = Math.max(2500, 8500 - (Date.now() - t0));
           let hindiBundle = null;
           try {
@@ -3756,14 +3998,17 @@ async function resolveFastStreamOnServer({
           } catch {}
 
           if (hindiBundle?.sources?.length) {
-            finalBundle = mergeHindiIntoTursoBundle(tursoWinner, hindiBundle);
-            extraBackups.push(hindiBundle);
+            const liveHiSeg0 = getBundleHindiSeg0(hindiBundle);
+            if (!tursoHiSrc || !tursoHiSeg0 || (liveHiSeg0 > 0 && liveHiSeg0 < tursoHiSeg0)) {
+              finalBundle = mergeHindiIntoTursoBundle(tursoWinner, hindiBundle);
+              extraBackups.push(hindiBundle);
+            }
           } else {
             // If Hindi finishes just after the cap, enrich the cached bundle automatically so next request has Hindi!
             hindiHitPromise.then((lateHi) => {
               if (!lateHi?.sources?.length) return;
               const cachedNow = fastStreamCache.get(key);
-              if (cachedNow && cachedNow.bundle && !cachedNow.bundle.hasHindi) {
+              if (cachedNow && cachedNow.bundle && (!cachedNow.bundle.hasHindi || getBundleHindiSeg0(cachedNow.bundle) > 1500000)) {
                 cachedNow.bundle = mergeHindiIntoTursoBundle(cachedNow.bundle, lateHi);
                 if (!cachedNow.backups.some(b => b.provider === lateHi.provider)) {
                   cachedNow.backups.push(lateHi);

@@ -545,20 +545,43 @@ export async function resolveCastleStream({ mediaType = 'movie', tmdbId, season 
       const sources = [];
       const allSubs = [];
 
+      const fetchCastleQualPair = async (reqBodyBase) => {
+        const [r720, r480] = await Promise.allSettled([
+          castleApiCall(vidApiUrl, secKey, {
+            method: 'POST',
+            body: { ...reqBodyBase, resolution: '2' },
+            timeoutMs: Math.min(4500, timeoutMs)
+          }),
+          castleApiCall(vidApiUrl, secKey, {
+            method: 'POST',
+            body: { ...reqBodyBase, resolution: '1' },
+            timeoutMs: Math.min(4500, timeoutMs)
+          })
+        ]);
+        const b720 = r720.status === 'fulfilled' ? pickBestCastleVideo(r720.value) : null;
+        const b480 = r480.status === 'fulfilled' ? pickBestCastleVideo(r480.value) : null;
+        if (b720?.url) {
+          return {
+            best: b720,
+            altUrl480: (b480?.url && b480.url !== b720.url) ? b480.url : ''
+          };
+        }
+        if (b480?.url) {
+          return { best: { ...b480, quality: '480p' }, altUrl480: '' };
+        }
+        return { best: null, altUrl480: '' };
+      };
+
       if (wantedTracks.length > 0) {
         const fetched = await Promise.allSettled(
           wantedTracks.map(async (tr) => {
             const ln = String(tr.languageName || tr.abbreviate || '');
             const isHi = Number(tr.languageId) === 1018 || /hindi|\bhi\b/i.test(ln);
-            const vd = await castleApiCall(vidApiUrl, secKey, {
-              method: 'POST',
-              body: { ...baseBody, languageId: String(tr.languageId) },
-              timeoutMs: Math.min(4500, timeoutMs)
-            });
-            const best = pickBestCastleVideo(vd);
+            const { best, altUrl480 } = await fetchCastleQualPair({ ...baseBody, languageId: String(tr.languageId) });
             if (!best?.url) return null;
             return {
               url: best.url,
+              altUrl480,
               quality: best.quality,
               hasHindi: isHi,
               hasEnglish: !isHi,
@@ -580,12 +603,7 @@ export async function resolveCastleStream({ mediaType = 'movie', tmdbId, season 
 
       // Fallback to Castle shared multi-audio MPEG-TS stream when tracks are muxed inside the same HLS (existIndividualVideo === false)
       if (!sources.length) {
-        const vd = await castleApiCall(vidApiUrl, secKey, {
-          method: 'POST',
-          body: baseBody,
-          timeoutMs: Math.min(4500, timeoutMs)
-        });
-        const best = pickBestCastleVideo(vd);
+        const { best, altUrl480 } = await fetchCastleQualPair(baseBody);
         if (best?.url) {
           if (Array.isArray(best.subtitles)) allSubs.push(...best.subtitles);
           const detailLangs = Array.isArray(details?.languages) ? details.languages.map(x => String(x || '').toLowerCase()) : [];
@@ -603,6 +621,7 @@ export async function resolveCastleStream({ mediaType = 'movie', tmdbId, season 
               : 'Original';
           sources.push({
             url: best.url,
+            altUrl480,
             quality: best.quality,
             hasHindi: hasMuxedHindi,
             hasEnglish: hasMuxedEnglish,
