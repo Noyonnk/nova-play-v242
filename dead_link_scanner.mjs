@@ -6,6 +6,7 @@
 const SCAN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36';
 const BLOCKED_STREAM_RE = /aoneroom\.com\/other\/|b164fbfb4347792950bdfbfb563d39d9|80da52722ee7de7a4303290af6783424|index_preview|01_erotic|\.(mkv|mpd|zip|rar|7z)(\?|"|$|%22)/i;
 const HTML_ERROR_RE = /<!doctype\s+html|<html[\s>]|just a moment|attention required|cloudflare|access denied|403 forbidden|404 not found|token expired|link expired/i;
+const VOLATILE_TOKEN_URL_RE = /[?&](expires|exp|signature|sig|token|keyname|hdnts|hash|auth)=|streamrip\.fun|fcxmb\.com|hscow\.com|ngcloud\.app|zephyrine\.top|imgcdn\.kim/i;
 
 function safeJsonParse(raw, fallback) {
   if (!raw || typeof raw !== 'string') return fallback;
@@ -22,6 +23,59 @@ function isUsableDirectUrl(url) {
   if (!/^https?:\/\//i.test(u)) return false;
   if (BLOCKED_STREAM_RE.test(u)) return false;
   return true;
+}
+
+// Zero-network Expires= / exp= Unix timestamp extractor (handles seconds, ms, and hdnts=exp=...)
+export function extractUrlExpiryEpochSec(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s || !/^https?:\/\//i.test(s)) return 0;
+  try {
+    const u = new URL(s);
+    const keys = ['Expires', 'expires', 'exp', 'e'];
+    for (const k of keys) {
+      const val = u.searchParams.get(k);
+      if (!val || !/^\d{9,14}$/.test(val)) continue;
+      let num = Number(val);
+      if (num > 1e12) num = Math.floor(num / 1000);
+      if (num >= 1600000000 && num <= 2500000000) return num;
+    }
+    const hdnts = u.searchParams.get('hdnts') || '';
+    const hm = hdnts.match(/(?:^|~)exp=(\d{9,13})(?:~|$)/i);
+    if (hm) {
+      let num = Number(hm[1]);
+      if (num > 1e12) num = Math.floor(num / 1000);
+      if (num >= 1600000000 && num <= 2500000000) return num;
+    }
+  } catch {}
+  return 0;
+}
+
+export function isVolatileTokenUrl(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return false;
+  return extractUrlExpiryEpochSec(s) > 0 || VOLATILE_TOKEN_URL_RE.test(s);
+}
+
+function extractRawSourceFromProxyUrl(rawOrProxyUrl) {
+  const s = String(rawOrProxyUrl || '').trim();
+  if (!s) return null;
+  if (/^\/api\/(hls-proxy|media-proxy|livetv-proxy)\b/i.test(s)) {
+    try {
+      const u = new URL(s, 'http://localhost');
+      const target = String(u.searchParams.get('url') || '').trim();
+      if (!isUsableDirectUrl(target)) return null;
+      let hdrs = {};
+      const hdrJson = u.searchParams.get('headers') || '';
+      if (hdrJson) hdrs = safeJsonParse(hdrJson, {}) || {};
+      const ref = u.searchParams.get('ref') || '';
+      if (ref && !hdrs.Referer && !hdrs.referer) hdrs.Referer = ref;
+      return { url: target, headers: sanitizeHeaders(hdrs) };
+    } catch {
+      return null;
+    }
+  }
+  if (!isUsableDirectUrl(s)) return null;
+  return { url: s, headers: {} };
 }
 
 function inferFormat(url, declared = '') {
@@ -209,14 +263,22 @@ export function createDeadLinkScanner({
   const intervalMinutes = Math.max(10, Number(process.env.DEAD_LINK_SCAN_INTERVAL_MIN || 30) || 30);
   const defaultBatch = Math.max(10, Math.min(300, Number(process.env.DEAD_LINK_SCAN_BATCH || 120) || 120));
   const concurrency = Math.max(1, Math.min(3, Number(process.env.DEAD_LINK_SCAN_CONCURRENCY || 2) || 2));
+  const staticRecheckHours = Math.max(2, Math.min(72, Number(process.env.DEAD_LINK_SCAN_STATIC_HOURS || 12) || 12));
+  const preemptWindowMin = Math.max(5, Math.min(120, Number(process.env.DEAD_LINK_SCAN_PREEMPT_MIN || 30) || 30));
+  const onDemandHealCooldown = new Map(); // stream_key -> ts
 
   const state = {
     enabled: Boolean(enabled && turso?.configured),
+    mode: '3-layer-smart-priority',
     intervalMinutes,
     batchSize: defaultBatch,
+    staticRecheckHours,
+    preemptWindowMin,
     running: false,
     schedulerStarted: false,
     runCount: 0,
+    onDemandHealedTotal: 0,
+    lastOnDemandHealAt: null,
     lastRunReason: null,
     lastRunStartedAt: null,
     lastRunFinishedAt: null,
@@ -224,6 +286,9 @@ export function createDeadLinkScanner({
     nextRunAt: null,
     lastStats: {
       totalScanned: 0,
+      expiringChecked: 0,
+      staticChecked: 0,
+      preemptiveRefreshed: 0,
       alive: 0,
       refreshed: 0,
       promoted: 0,
@@ -375,7 +440,10 @@ export function createDeadLinkScanner({
   }
 
   async function processRow(row, { force = false, stats }) {
-    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const nowSec = Math.floor(nowMs / 1000);
+    const nowIso = new Date(nowMs).toISOString();
+    const preemptSec = preemptWindowMin * 60;
     const curUrl = String(row.primary_url || '').trim();
     const storedHeaders = safeJsonParse(row.headers_json, {});
     const storedStreams = safeJsonParse(row.streams_json, []);
@@ -384,29 +452,37 @@ export function createDeadLinkScanner({
       ? `${row.title || 'TV'} S${String(row.season || 1).padStart(2, '0')}E${String(row.episode || 1).padStart(2, '0')} [${row.tmdb_id}]`
       : `${row.title || 'Movie'} (${row.year || ''}) [${row.tmdb_id}]`;
 
-    // 1. Check current primary URL (unless force=true)
+    // 1. LAYER 3: Zero-network Expires= pre-check BEFORE sending any HTTP probe!
     let failReason = 'force_refresh';
     if (!force && curUrl) {
-      const check = await checkStreamUrlAlive(curUrl, storedHeaders, 7000);
-      if (check.alive) {
-        await turso.query(
-          `UPDATE nova_imported_streams SET last_checked_at = ?, status = 'active' WHERE stream_key = ?`,
-          [nowIso, row.stream_key],
-          6000
-        ).catch(() => {});
-        stats.alive++;
-        return;
+      const expSec = extractUrlExpiryEpochSec(curUrl);
+      if (expSec > 0 && expSec <= nowSec + preemptSec) {
+        failReason = expSec <= nowSec ? 'token_expired_precheck' : 'token_expiring_soon_precheck';
+        stats.preemptiveRefreshed++;
+      } else {
+        const check = await checkStreamUrlAlive(curUrl, storedHeaders, 7000);
+        if (check.alive) {
+          await turso.query(
+            `UPDATE nova_imported_streams SET last_checked_at = ?, status = 'active' WHERE stream_key = ?`,
+            [nowIso, row.stream_key],
+            6000
+          ).catch(() => {});
+          stats.alive++;
+          return;
+        }
+        failReason = check.reason || 'dead';
       }
-      failReason = check.reason || 'dead';
     } else if (!curUrl) {
       failReason = 'empty_primary_url';
     }
 
-    // 2. Before re-resolving externally, check if any fallback stream already saved in row.streams is alive
+    // 2. Before re-resolving externally, check if any non-expiring fallback stream already saved in row.streams is alive
     if (!force && Array.isArray(storedStreams) && storedStreams.length > 1) {
       for (let i = 0; i < storedStreams.length; i++) {
         const cand = storedStreams[i];
         if (!cand?.url || cand.url === curUrl || !isUsableDirectUrl(cand.url)) continue;
+        const candExp = extractUrlExpiryEpochSec(cand.url);
+        if (candExp > 0 && candExp <= nowSec + preemptSec) continue;
         const candHdrs = (cand.headers && Object.keys(cand.headers).length) ? cand.headers : storedHeaders;
         const check = await checkStreamUrlAlive(cand.url, candHdrs, 6500);
         if (check.alive) {
@@ -440,7 +516,7 @@ export function createDeadLinkScanner({
       }
     }
 
-    // 3. Re-resolve fresh direct streams via server providers (VidRock / Castle / AniKage / AnimeSalt / VegaPlay)
+    // 3. Re-resolve fresh direct streams via server providers (VidRock / Castle / AniKage / AnimeSalt)
     const fresh = await resolveFreshStreamsForRow(row);
     if (fresh.streams.length > 0) {
       const primary = fresh.streams[0];
@@ -494,6 +570,139 @@ export function createDeadLinkScanner({
     pushLog(`UNRESOLVED ${label} (${failReason}; kept existing row for extension refresh)`);
   }
 
+  // LAYER 1: On-Demand Instant AutoHeal (scales to 5,000–500,000+ titles!)
+  // Whenever a viewer hits an expired Turso stream and a live fallback succeeds,
+  // immediately persist the fresh live URL back into Turso in the background!
+  async function healFromLiveBundle({ mediaType, tmdbId, season = 1, episode = 1, bundle, reason = 'on_demand_expired' } = {}) {
+    if (!turso?.configured || !bundle?.sources?.length) return false;
+    const mType = mediaType === 'tv' ? 'tv' : 'movie';
+    const idNum = Number(tmdbId || 0);
+    if (!(idNum > 0)) return false;
+    const sNum = Math.max(1, Number(season) || 1);
+    const eNum = mType === 'tv' ? Math.max(1, Number(episode) || 1) : 1;
+    const streamKey = `${mType}:${idNum}:${sNum}:${eNum}`;
+
+    // 5-min per-title write cooldown so concurrent viewers only heal Turso once
+    const nowMs = Date.now();
+    const lastTs = onDemandHealCooldown.get(streamKey) || 0;
+    if (nowMs - lastTs < 5 * 60 * 1000) return false;
+    if (onDemandHealCooldown.size > 500) {
+      const oldest = onDemandHealCooldown.keys().next().value;
+      if (oldest) onDemandHealCooldown.delete(oldest);
+    }
+    onDemandHealCooldown.set(streamKey, nowMs);
+
+    try {
+      await turso.initSchema();
+      // Only heal titles that ALREADY exist in nova_imported_streams (never auto-insert unimported titles)
+      const existingRes = await turso.query(
+        `SELECT stream_key, title, orig_lang, subtitles_json FROM nova_imported_streams WHERE stream_key = ? LIMIT 1`,
+        [streamKey],
+        5000
+      );
+      const existing = existingRes?.rows?.[0];
+      if (!existing) return false;
+
+      const origLang = String(existing.orig_lang || 'en').toLowerCase();
+      const nowSec = Math.floor(nowMs / 1000);
+      const freshStreams = [];
+      const seenUrls = new Set();
+      for (const s of bundle.sources) {
+        const extracted = extractRawSourceFromProxyUrl(s?.url || '');
+        if (!extracted || seenUrls.has(extracted.url)) continue;
+        const expSec = extractUrlExpiryEpochSec(extracted.url);
+        if (expSec > 0 && expSec <= nowSec + 300) continue;
+        seenUrls.add(extracted.url);
+        const rawLang = String(s.language || s.label || '').trim();
+        const isHindi = /hindi|\bhi\b/i.test(rawLang) || origLang === 'hi';
+        freshStreams.push({
+          url: extracted.url,
+          format: inferFormat(extracted.url, s.isHls ? 'hls' : 'mp4'),
+          provider: String(bundle.provider || 'server').toLowerCase(),
+          quality: String(s.quality || '1080p HD'),
+          language: rawLang || (isHindi ? 'Hindi' : 'Original'),
+          label: String(s.label || rawLang || bundle.provider || 'HD'),
+          isHindi,
+          headers: extracted.headers || {}
+        });
+        if (freshStreams.length >= 4) break;
+      }
+      if (!freshStreams.length) return false;
+
+      const storedSubs = safeJsonParse(existing.subtitles_json, []);
+      const mergedSubs = [];
+      const seenSubs = new Set();
+      for (const sub of [...(Array.isArray(bundle.subtitles) ? bundle.subtitles : []), ...(Array.isArray(storedSubs) ? storedSubs : [])]) {
+        if (!sub?.url || seenSubs.has(sub.url)) continue;
+        seenSubs.add(sub.url);
+        mergedSubs.push({
+          label: String(sub.label || sub.lang || 'English'),
+          lang: String(sub.lang || 'en').slice(0, 2).toLowerCase(),
+          url: sub.url,
+          source: sub.source || bundle.provider || ''
+        });
+      }
+
+      const primary = freshStreams[0];
+      const hasHindi = freshStreams.some(s => s.isHindi) || origLang === 'hi';
+      const hasEnglish = freshStreams.some(s => /english|\ben\b/i.test(`${s.language} ${s.label}`)) || origLang === 'en';
+      const nowIso = new Date(nowMs).toISOString();
+
+      await turso.query(
+        `UPDATE nova_imported_streams
+         SET primary_url = ?, primary_format = ?, primary_provider = ?, primary_quality = ?,
+             has_hindi = ?, has_english = ?, headers_json = ?, streams_json = ?, subtitles_json = ?,
+             status = 'active', last_checked_at = ?, updated_at = ?
+         WHERE stream_key = ?`,
+        [
+          primary.url,
+          primary.format,
+          primary.provider,
+          primary.quality,
+          hasHindi ? 1 : 0,
+          hasEnglish ? 1 : 0,
+          JSON.stringify(primary.headers || {}),
+          JSON.stringify(freshStreams),
+          JSON.stringify(mergedSubs),
+          nowIso,
+          nowIso,
+          streamKey
+        ],
+        8000
+      );
+
+      if (typeof onStreamUpdated === 'function') {
+        onStreamUpdated(mType, idNum, sNum, eNum);
+      }
+      state.onDemandHealedTotal++;
+      state.lastOnDemandHealAt = nowIso;
+      pushLog(`ON-DEMAND HEALED ${existing.title || streamKey} [${streamKey}] (${reason} -> ${primary.provider}, ${freshStreams.length} live)`);
+      console.log(`[NOVA AutoHeal] On-demand healed ${streamKey} via ${primary.provider}`);
+      return true;
+    } catch (err) {
+      pushLog(`ON-DEMAND HEAL ERR on ${streamKey}: ${err?.message || err}`);
+      return false;
+    }
+  }
+
+  // LAYER 2: Smart 2-Tier Token-Priority Batch Scanner
+  // Tier 1 (Priority): Signed / Expiring / Volatile URLs scanned every cycle (sorted earliest expiry first!).
+  // Tier 2 (Backfill): Static long-lived URLs (e.g. vedge.cursed.st) checked once every `staticRecheckHours` (12h).
+  const SELECT_STREAM_COLS = `
+    stream_key, media_type, tmdb_id, imdb_id, season, episode, title, year, orig_lang,
+    primary_url, primary_format, primary_provider, primary_quality,
+    has_hindi, has_english, headers_json, streams_json, subtitles_json,
+    status, last_checked_at, updated_at
+  `;
+  const VOLATILE_SQL_PREDICATE = `(
+    primary_url LIKE '%Expires=%' OR primary_url LIKE '%expires=%' OR primary_url LIKE '%exp=%'
+    OR primary_url LIKE '%Signature=%' OR primary_url LIKE '%sig=%' OR primary_url LIKE '%token=%'
+    OR primary_url LIKE '%KeyName=%' OR primary_url LIKE '%hdnts=%'
+    OR primary_url LIKE '%streamrip.fun%' OR primary_url LIKE '%fcxmb.com%'
+    OR primary_url LIKE '%hscow.com%' OR primary_url LIKE '%ngcloud.app%'
+    OR primary_url LIKE '%zephyrine.top%' OR primary_url LIKE '%imgcdn.kim%'
+  )`;
+
   async function runScan({ force = false, limit = defaultBatch, reason = 'scheduled' } = {}) {
     if (!turso?.configured) {
       return { ok: false, skipped: true, reason: 'turso_not_configured' };
@@ -508,6 +717,9 @@ export function createDeadLinkScanner({
     const t0 = Date.now();
     const stats = {
       totalScanned: 0,
+      expiringChecked: 0,
+      staticChecked: 0,
+      preemptiveRefreshed: 0,
       alive: 0,
       refreshed: 0,
       promoted: 0,
@@ -518,21 +730,72 @@ export function createDeadLinkScanner({
     try {
       await turso.initSchema();
       const lim = Math.max(1, Math.min(300, Number(limit) || defaultBatch));
-      const res = await turso.query(
-        `SELECT stream_key, media_type, tmdb_id, imdb_id, season, episode, title, year, orig_lang,
-                primary_url, primary_format, primary_provider, primary_quality,
-                has_hindi, has_english, headers_json, streams_json, subtitles_json,
-                status, last_checked_at, updated_at
-         FROM nova_imported_streams
-         WHERE status != 'dead'
-         ORDER BY COALESCE(last_checked_at, '') ASC, updated_at ASC
-         LIMIT ?`,
-        [lim],
-        12000
-      );
-      const rows = Array.isArray(res?.rows) ? res.rows : [];
+      let rows = [];
+
+      if (force) {
+        const res = await turso.query(
+          `SELECT ${SELECT_STREAM_COLS}
+           FROM nova_imported_streams
+           WHERE status != 'dead'
+           ORDER BY COALESCE(last_checked_at, '') ASC, updated_at ASC
+           LIMIT ?`,
+          [lim],
+          12000
+        );
+        rows = Array.isArray(res?.rows) ? res.rows : [];
+        for (const r of rows) {
+          if (isVolatileTokenUrl(r.primary_url)) stats.expiringChecked++;
+          else stats.staticChecked++;
+        }
+      } else {
+        const nowMs = Date.now();
+        const volatileCutoffIso = new Date(nowMs - Math.max(5, intervalMinutes - 5) * 60 * 1000).toISOString();
+        const staticCutoffIso = new Date(nowMs - staticRecheckHours * 60 * 60 * 1000).toISOString();
+
+        // Tier 1: Expiring / volatile-token URLs (always checked first, even if static catalog has 5,000+ rows!)
+        const t1Res = await turso.query(
+          `SELECT ${SELECT_STREAM_COLS}
+           FROM nova_imported_streams
+           WHERE status != 'dead'
+             AND ${VOLATILE_SQL_PREDICATE}
+             AND (last_checked_at IS NULL OR last_checked_at = '' OR last_checked_at < ?)
+           ORDER BY COALESCE(last_checked_at, '') ASC, updated_at ASC
+           LIMIT ?`,
+          [volatileCutoffIso, lim],
+          12000
+        );
+        const tier1Rows = Array.isArray(t1Res?.rows) ? t1Res.rows : [];
+        // Sort Tier 1 so URLs with the earliest Expires= timestamp are checked VERY FIRST
+        tier1Rows.sort((a, b) => {
+          const ea = extractUrlExpiryEpochSec(a.primary_url) || Number.MAX_SAFE_INTEGER;
+          const eb = extractUrlExpiryEpochSec(b.primary_url) || Number.MAX_SAFE_INTEGER;
+          return ea - eb;
+        });
+        stats.expiringChecked = tier1Rows.length;
+
+        // Tier 2: Static non-expiring URLs due for their 12h periodic check (fill remaining batch slots)
+        let tier2Rows = [];
+        const remaining = lim - tier1Rows.length;
+        if (remaining > 0) {
+          const t2Res = await turso.query(
+            `SELECT ${SELECT_STREAM_COLS}
+             FROM nova_imported_streams
+             WHERE status != 'dead'
+               AND NOT ${VOLATILE_SQL_PREDICATE}
+               AND (last_checked_at IS NULL OR last_checked_at = '' OR last_checked_at < ?)
+             ORDER BY COALESCE(last_checked_at, '') ASC, updated_at ASC
+             LIMIT ?`,
+            [staticCutoffIso, remaining],
+            12000
+          );
+          tier2Rows = Array.isArray(t2Res?.rows) ? t2Res.rows : [];
+          stats.staticChecked = tier2Rows.length;
+        }
+        rows = [...tier1Rows, ...tier2Rows];
+      }
+
       stats.totalScanned = rows.length;
-      pushLog(`Started dead-link scan (${reason}, force=${force ? 1 : 0}, rows=${rows.length})`);
+      pushLog(`Started 3-layer scan (${reason}, force=${force ? 1 : 0}, expiring=${stats.expiringChecked}, static=${stats.staticChecked})`);
 
       let cursor = 0;
       const worker = async () => {
@@ -557,7 +820,7 @@ export function createDeadLinkScanner({
       state.lastStats = stats;
       state.lastRunFinishedAt = new Date().toISOString();
       state.lastRunDurationMs = Date.now() - t0;
-      const summary = `Done in ${(state.lastRunDurationMs / 1000).toFixed(1)}s: scanned=${stats.totalScanned}, alive=${stats.alive}, refreshed=${stats.refreshed} (promoted=${stats.promoted}), unresolvable=${stats.unresolvable}, errors=${stats.errors}`;
+      const summary = `Done in ${(state.lastRunDurationMs / 1000).toFixed(1)}s: scanned=${stats.totalScanned} (expiring=${stats.expiringChecked}, static=${stats.staticChecked}, preemptive=${stats.preemptiveRefreshed}), alive=${stats.alive}, refreshed=${stats.refreshed} (promoted=${stats.promoted}), unresolvable=${stats.unresolvable}, errors=${stats.errors}`;
       pushLog(summary);
       console.log(`[NOVA Dead-Link Scanner] ${summary}`);
       return { ok: true, stats, durationMs: state.lastRunDurationMs };
@@ -584,8 +847,8 @@ export function createDeadLinkScanner({
     const intervalMs = intervalMinutes * 60 * 1000;
     state.nextRunAt = new Date(Date.now() + initialDelayMs).toISOString();
 
-    console.log(`[NOVA Dead-Link Scanner] 24/7 auto-scanner armed: first run in 90s, then every ${intervalMinutes} min (batch=${defaultBatch}).`);
-    pushLog(`Scheduler armed: every ${intervalMinutes} min (batch=${defaultBatch})`);
+    console.log(`[NOVA Dead-Link Scanner] 3-Layer 24/7 AutoHeal armed: every ${intervalMinutes}m (batch=${defaultBatch}, staticRecheck=${staticRecheckHours}h, preempt=${preemptWindowMin}m).`);
+    pushLog(`3-Layer AutoHeal armed: every ${intervalMinutes}m (batch=${defaultBatch}, static=${staticRecheckHours}h, preempt=${preemptWindowMin}m)`);
 
     setTimeout(() => {
       runScan({ force: false, limit: defaultBatch, reason: 'startup_auto' }).catch(() => {});
@@ -600,9 +863,14 @@ export function createDeadLinkScanner({
   function getStatusSummary() {
     return {
       enabled: state.enabled,
+      mode: state.mode,
       running: state.running,
       intervalMinutes: state.intervalMinutes,
+      staticRecheckHours: state.staticRecheckHours,
+      preemptWindowMin: state.preemptWindowMin,
       runCount: state.runCount,
+      onDemandHealedTotal: state.onDemandHealedTotal,
+      lastOnDemandHealAt: state.lastOnDemandHealAt,
       lastRunStartedAt: state.lastRunStartedAt,
       lastRunFinishedAt: state.lastRunFinishedAt,
       lastRunDurationMs: state.lastRunDurationMs,
@@ -623,6 +891,7 @@ export function createDeadLinkScanner({
   return {
     startScheduler,
     runScan,
+    healFromLiveBundle,
     getStatus,
     getStatusSummary,
     checkStreamUrlAlive

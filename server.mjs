@@ -15,7 +15,7 @@ import {
   resolveAniKageStream,
   resolveAnimeSaltStream
 } from './backup_hub.mjs';
-import { createDeadLinkScanner } from './dead_link_scanner.mjs';
+import { createDeadLinkScanner, extractUrlExpiryEpochSec } from './dead_link_scanner.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.dirname(__filename);
@@ -3442,9 +3442,12 @@ async function resolveFastProviderOnServerInner(provider, mediaType, tmdbId, s, 
       throw new Error('Turso imported stream has no direct HLS/MP4 URLs');
     }
     // Probe sequentially (stopping as soon as we have 1-2 verified live streams) to stay ultra-fast & low-RAM on Bot-Keep
+    const nowSec = Math.floor(Date.now() / 1000);
     const rawWarmed = [];
     for (let idx = 0; idx < playableCandidates.length; idx++) {
       const st = playableCandidates[idx];
+      const expSec = extractUrlExpiryEpochSec(st.url);
+      if (expSec > 0 && expSec <= nowSec) continue; // 0ms pre-check: skip already-expired signed tokens immediately!
       const hdrs = (st.headers && typeof st.headers === 'object' && Object.keys(st.headers).length)
         ? st.headers
         : (row.headers || {});
@@ -3860,6 +3863,18 @@ async function resolveFastStreamOnServer({
 
     if (!winner?.sources?.length) {
       throw new Error('All fast-stream providers unavailable');
+    }
+
+    // LAYER 1: On-Demand Instant AutoHeal — persist fresh live fallback stream back into Turso in background!
+    if (liveCatalog?.turso?.configured && winner.provider !== 'turso' && typeof deadLinkScanner?.healFromLiveBundle === 'function') {
+      deadLinkScanner.healFromLiveBundle({
+        mediaType: mType,
+        tmdbId: idNum,
+        season: seasonNum,
+        episode: epNum,
+        bundle: winner,
+        reason: 'on_demand_expired'
+      }).catch(() => {});
     }
 
     const backups = completedBackups.filter(b => b.provider !== winner.provider);
