@@ -17,8 +17,8 @@ import {
   encodeVirtualId,
   decodeVirtualId,
   lookupVirtualIdBySlug
-} from './tmdb.js?v=v262';
-import { supabase } from './supabase.js?v=v262';
+} from './tmdb.js?v=v263';
+import { supabase } from './supabase.js?v=v263';
 
 const $ = id => document.getElementById(id);
 const root = $('detailContent');
@@ -732,26 +732,16 @@ async function load() {
                 </button>
 
                 <div class="relative">
-                  <button id="barSettingsBtn" type="button" class="flex items-center justify-center p-1 sm:p-1.5 rounded-md bg-white/10 hover:bg-[#E50914] border border-white/15 text-white transition-all cursor-pointer" title="Player Settings (Audio, Quality, Subtitles, Speed)">
+                  <button id="barSettingsBtn" type="button" class="flex items-center justify-center p-1 sm:p-1.5 rounded-md bg-white/10 hover:bg-[#E50914] border border-white/15 text-white transition-all cursor-pointer" title="Player Settings (Quality, Speed, Boost, Sleep)">
                     <span class="material-symbols-outlined text-[18px] sm:text-[20px]">settings</span>
                   </button>
 
                   <div id="barSettingsMenu" hidden class="absolute bottom-9 sm:bottom-11 right-0 w-56 sm:w-68 max-h-[146px] sm:max-h-[320px] overflow-y-auto overscroll-contain rounded-lg bg-[#141414]/[0.97] backdrop-blur-2xl border border-white/15 shadow-2xl p-1.5 sm:p-2 z-50 text-white select-none">
-                    <!-- Main Settings Page -->
+                    <!-- Main Settings Page (Only settings not already on outer player bars) -->
                     <div id="settingsPageMain" class="flex flex-col gap-0.5 sm:gap-1">
                       <div class="hidden sm:flex px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-white/70 border-b border-white/10 items-center justify-between">
                         <span>⚙️ NOVA Player Settings</span>
                       </div>
-                      <button id="settingsNavAudio" type="button" class="flex items-center justify-between w-full px-2 py-1 sm:px-2.5 sm:py-2 rounded-md hover:bg-white/10 transition-colors text-left cursor-pointer">
-                        <div class="flex items-center gap-2">
-                          <span class="material-symbols-outlined text-base text-[#E50914]">graphic_eq</span>
-                          <span class="text-[11.5px] sm:text-xs font-semibold">Audio</span>
-                        </div>
-                        <div class="flex items-center gap-1 text-[11.5px] sm:text-xs text-white font-bold">
-                          <span id="barAudioLabel" class="truncate max-w-[96px]">Original</span>
-                          <span class="material-symbols-outlined text-sm">chevron_right</span>
-                        </div>
-                      </button>
                       <button id="settingsNavQuality" type="button" class="flex items-center justify-between w-full px-2 py-1 sm:px-2.5 sm:py-2 rounded-md hover:bg-white/10 transition-colors text-left cursor-pointer">
                         <div class="flex items-center gap-2">
                           <span class="material-symbols-outlined text-base text-[#E50914]">hd</span>
@@ -762,16 +752,6 @@ async function load() {
                           <span class="material-symbols-outlined text-sm">chevron_right</span>
                         </div>
                       </button>
-                      <button id="settingsNavSubs" type="button" class="flex items-center justify-between w-full px-2 py-1 sm:px-2.5 sm:py-2 rounded-md hover:bg-white/10 transition-colors text-left cursor-pointer">
-                        <div class="flex items-center gap-2">
-                          <span class="material-symbols-outlined text-base text-[#E50914]">subtitles</span>
-                          <span class="text-[11.5px] sm:text-xs font-semibold">Subtitles</span>
-                        </div>
-                        <div class="flex items-center gap-1 text-[11.5px] sm:text-xs text-white font-bold">
-                          <span id="settingsSubsSummary" class="truncate max-w-[96px]">Off</span>
-                          <span class="material-symbols-outlined text-sm">chevron_right</span>
-                        </div>
-                      </button>
                       <button id="settingsNavSpeed" type="button" class="flex items-center justify-between w-full px-2 py-1 sm:px-2.5 sm:py-2 rounded-md hover:bg-white/10 transition-colors text-left cursor-pointer">
                         <div class="flex items-center gap-2">
                           <span class="material-symbols-outlined text-base text-[#E50914]">speed</span>
@@ -779,16 +759,6 @@ async function load() {
                         </div>
                         <div class="flex items-center gap-1 text-[11.5px] sm:text-xs text-white font-bold">
                           <span id="settingsSpeedSummary">1.0x</span>
-                          <span class="material-symbols-outlined text-sm">chevron_right</span>
-                        </div>
-                      </button>
-                      <button id="settingsNavAspect" type="button" class="flex items-center justify-between w-full px-2 py-1 sm:px-2.5 sm:py-2 rounded-md hover:bg-white/10 transition-colors text-left cursor-pointer">
-                        <div class="flex items-center gap-2">
-                          <span class="material-symbols-outlined text-base text-[#E50914]">aspect_ratio</span>
-                          <span class="text-[11.5px] sm:text-xs font-semibold">Screen Fit</span>
-                        </div>
-                        <div class="flex items-center gap-1 text-[11.5px] sm:text-xs text-white font-bold">
-                          <span id="settingsAspectSummary">Fit</span>
                           <span class="material-symbols-outlined text-sm">chevron_right</span>
                         </div>
                       </button>
@@ -814,12 +784,8 @@ async function load() {
                       </button>
                     </div>
 
-                    <!-- Audio Subpage -->
+                    <!-- Audio Subpage (Hidden DOM store mirrored into outer Audio & Subtitles modal) -->
                     <div id="settingsPageAudio" hidden class="flex flex-col gap-0.5">
-                      <button type="button" data-settings-back="1" class="flex items-center gap-1.5 px-2 py-1 text-xs font-bold text-white hover:bg-white/10 rounded-md border-b border-white/10 mb-0.5 cursor-pointer text-left">
-                        <span class="material-symbols-outlined text-base text-[#E50914]">arrow_back</span>
-                        <span>Audio Language</span>
-                      </button>
                       <div id="barAudioOptionsList" class="flex flex-col gap-0.5"></div>
                     </div>
 
@@ -832,11 +798,11 @@ async function load() {
                       <div id="barQualityMenu" class="flex flex-col gap-0.5"></div>
                     </div>
 
-                    <!-- Subtitles Subpage -->
+                    <!-- Subtitles Style Subpage (Opened via Aa button inside outer Audio & Subtitles modal; also mirrors #barSubsOptionsList) -->
                     <div id="settingsPageSubs" hidden class="flex flex-col gap-0.5">
-                      <button type="button" data-settings-back="1" class="flex items-center gap-1.5 px-2 py-1 text-xs font-bold text-white hover:bg-white/10 rounded-md border-b border-white/10 mb-0.5 cursor-pointer text-left">
+                      <button type="button" data-settings-back="audioSubs" class="flex items-center gap-1.5 px-2 py-1 text-xs font-bold text-white hover:bg-white/10 rounded-md border-b border-white/10 mb-0.5 cursor-pointer text-left">
                         <span class="material-symbols-outlined text-base text-[#E50914]">arrow_back</span>
-                        <span>Subtitles / CC</span>
+                        <span>Audio &amp; Subtitles</span>
                       </button>
                       <div class="flex flex-col gap-1 px-1.5 py-1 sm:py-1.5 mb-1 rounded bg-white/[0.06] border border-white/10 text-[10px]">
                         <div class="flex items-center justify-between gap-1">
@@ -909,28 +875,6 @@ async function load() {
                         <button type="button" data-speed-val="2" class="speed-option-btn flex items-center justify-between w-full px-2 py-1.5 rounded-md text-xs font-semibold text-white hover:bg-white/10 transition-colors text-left cursor-pointer">
                           <span>2.0x (Super Fast)</span>
                           <span class="s-check material-symbols-outlined text-sm hidden">check</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <!-- Screen Fit / Aspect Ratio Subpage -->
-                    <div id="settingsPageAspect" hidden class="flex flex-col gap-0.5">
-                      <button type="button" data-settings-back="1" class="flex items-center gap-1.5 px-2 py-1 text-xs font-bold text-white hover:bg-white/10 rounded-md border-b border-white/10 mb-0.5 cursor-pointer text-left">
-                        <span class="material-symbols-outlined text-base text-[#E50914]">arrow_back</span>
-                        <span>Screen Fit / Zoom</span>
-                      </button>
-                      <div id="barAspectOptionsList" class="flex flex-col gap-0.5">
-                        <button type="button" data-aspect-val="fit" class="aspect-option-btn flex items-center justify-between w-full px-2 py-1.5 rounded-md text-xs font-semibold text-white bg-[#E50914]/25 hover:bg-white/10 transition-colors text-left cursor-pointer">
-                          <span>Fit (Original Ratio)</span>
-                          <span class="a-check material-symbols-outlined text-sm">check</span>
-                        </button>
-                        <button type="button" data-aspect-val="fill" class="aspect-option-btn flex items-center justify-between w-full px-2 py-1.5 rounded-md text-xs font-semibold text-white hover:bg-white/10 transition-colors text-left cursor-pointer">
-                          <span>Fill (Full Screen Crop)</span>
-                          <span class="a-check material-symbols-outlined text-sm hidden">check</span>
-                        </button>
-                        <button type="button" data-aspect-val="zoom" class="aspect-option-btn flex items-center justify-between w-full px-2 py-1.5 rounded-md text-xs font-semibold text-white hover:bg-white/10 transition-colors text-left cursor-pointer">
-                          <span>Zoom (128% Cinema)</span>
-                          <span class="a-check material-symbols-outlined text-sm hidden">check</span>
                         </button>
                       </div>
                     </div>
@@ -3357,7 +3301,8 @@ async function load() {
       e.preventDefault();
       e.stopPropagation();
       if (barVolPopup) barVolPopup.hidden = true;
-      const opening = barSettingsMenu.hidden;
+      if (audioSubsModal) audioSubsModal.hidden = true;
+      const opening = barSettingsMenu.hidden || ($('settingsPageMain') && $('settingsPageMain').hidden);
       showSettingsSubpage('main');
       barSettingsMenu.hidden = !opening;
       if (opening) {
@@ -3435,15 +3380,22 @@ async function load() {
       });
     }
 
-    $('settingsNavAudio')?.addEventListener('click', (e) => { e.stopPropagation(); showSettingsSubpage('audio'); });
     $('settingsNavQuality')?.addEventListener('click', (e) => { e.stopPropagation(); showSettingsSubpage('quality'); });
-    $('settingsNavSubs')?.addEventListener('click', (e) => { e.stopPropagation(); showSettingsSubpage('subs'); });
     $('settingsNavSpeed')?.addEventListener('click', (e) => { e.stopPropagation(); showSettingsSubpage('speed'); });
-    $('settingsNavAspect')?.addEventListener('click', (e) => { e.stopPropagation(); showSettingsSubpage('aspect'); });
     $('settingsNavBoost')?.addEventListener('click', (e) => { e.stopPropagation(); showSettingsSubpage('boost'); });
     $('settingsNavSleep')?.addEventListener('click', (e) => { e.stopPropagation(); showSettingsSubpage('sleep'); });
     barSettingsMenu.querySelectorAll('[data-settings-back]').forEach(b => {
-      b.addEventListener('click', (e) => { e.stopPropagation(); showSettingsSubpage('main'); });
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (b.getAttribute('data-settings-back') === 'audioSubs' && audioSubsModal) {
+          barSettingsMenu.hidden = true;
+          audioSubsModal.hidden = false;
+          syncAudioSubsModalColumns();
+          showControlsTemporarily();
+          return;
+        }
+        showSettingsSubpage('main');
+      });
     });
   }
 
