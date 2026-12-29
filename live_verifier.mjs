@@ -750,7 +750,8 @@ export function createLiveCatalogManager({ seedPath, runtimePath, tursoClient = 
     if (!force && now - lastTursoDeltaCheckTs < 8000) return 0;
     lastTursoDeltaCheckTs = now;
     try {
-      const res = maxSyncedCatalogIso
+      const fullReload = Boolean(force || !maxSyncedCatalogIso);
+      const res = !fullReload
         ? await turso.query(
             `SELECT item_key, payload_json, updated_at FROM nova_catalog_items WHERE updated_at > ? ORDER BY updated_at ASC`,
             [maxSyncedCatalogIso],
@@ -761,6 +762,12 @@ export function createLiveCatalogManager({ seedPath, runtimePath, tursoClient = 
             [],
             6500
           );
+      if (fullReload && Array.isArray(res.rows)) {
+        const liveKeys = new Set(res.rows.map(r => r && r.item_key).filter(Boolean));
+        for (const existingKey of Array.from(verifiedMap.keys())) {
+          if (!liveKeys.has(existingKey)) verifiedMap.delete(existingKey);
+        }
+      }
       let applied = 0;
       for (const row of res.rows) {
         if (!row?.payload_json) continue;

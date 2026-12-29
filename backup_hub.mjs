@@ -416,7 +416,7 @@ function pickBestCastleVideo(videoData) {
 
   if (Array.isArray(videoData?.videos) && videoData.videos.length) {
     const sorted = [...videoData.videos]
-      .filter(v => v && (v.url || videoData.videoUrl))
+      .filter(v => { const u = String((v && (v.url || videoData.videoUrl)) || '').toLowerCase(); return u && !u.includes('index_preview') && !u.includes('01_erotic'); })
       .sort((a, b) => {
         const qa = parseInt(String(a.resolutionDescription || a.resolution || '0').replace(/\D+/g, ''), 10) || 0;
         const qb = parseInt(String(b.resolutionDescription || b.resolution || '0').replace(/\D+/g, ''), 10) || 0;
@@ -427,7 +427,7 @@ function pickBestCastleVideo(videoData) {
       return { url: sorted[0].url || videoData.videoUrl, quality: q, subtitles: subs };
     }
   }
-  if (videoData?.videoUrl) {
+  if (videoData?.videoUrl && !/index_preview|01_erotic/i.test(videoData.videoUrl)) {
     return { url: videoData.videoUrl, quality: '720p/1080p HD', subtitles: subs };
   }
   return null;

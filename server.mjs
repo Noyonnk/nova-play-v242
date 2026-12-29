@@ -3257,7 +3257,8 @@ async function resolveFastProviderOnServerInner(provider, mediaType, tmdbId, s, 
       .filter((st) => {
         if (!st || !st.url || !/^https?:\/\//i.test(st.url)) return false;
         if (st.isEmbed || st.format === 'embed') return false;
-        if (/\.(mkv|mpd)(\?|$)/i.test(st.url)) return false;
+        if (/\.(mkv|mpd|zip|rar|7z)(\?|"|$|%22)/i.test(st.url)) return false;
+        if (/aoneroom\.com\/other\/|b164fbfb4347792950bdfbfb563d39d9|80da52722ee7de7a4303290af6783424|index_preview|01_erotic/i.test(st.url)) return false;
         return true;
       })
       .slice(0, 4);
