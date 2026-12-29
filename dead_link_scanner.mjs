@@ -560,14 +560,15 @@ export function createDeadLinkScanner({
       return;
     }
 
-    // 4. Server IP could not find a replacement (e.g. Cloudflare-gated source). Keep row intact so extension can refresh it.
+    // 4. Server IP could not find a replacement (e.g. Cloudflare-gated source).
+    // Tag as status='needs_browser' (keeps row visible & fallback-playable on site, while surfacing it in the Extension Unresolvable Queue!).
     await turso.query(
-      `UPDATE nova_imported_streams SET last_checked_at = ? WHERE stream_key = ?`,
+      `UPDATE nova_imported_streams SET status = 'needs_browser', last_checked_at = ? WHERE stream_key = ?`,
       [nowIso, row.stream_key],
       6000
     ).catch(() => {});
     stats.unresolvable++;
-    pushLog(`UNRESOLVED ${label} (${failReason}; kept existing row for extension refresh)`);
+    pushLog(`NEEDS_BROWSER ${label} (${failReason}; queued for Extension browser-IP refresh)`);
   }
 
   // LAYER 1: On-Demand Instant AutoHeal (scales to 5,000–500,000+ titles!)
@@ -752,11 +753,11 @@ export function createDeadLinkScanner({
         const volatileCutoffIso = new Date(nowMs - Math.max(5, intervalMinutes - 5) * 60 * 1000).toISOString();
         const staticCutoffIso = new Date(nowMs - staticRecheckHours * 60 * 60 * 1000).toISOString();
 
-        // Tier 1: Expiring / volatile-token URLs (always checked first, even if static catalog has 5,000+ rows!)
+        // Tier 1: Expiring / volatile-token active URLs (always checked first, even if static catalog has 5,000+ rows!)
         const t1Res = await turso.query(
           `SELECT ${SELECT_STREAM_COLS}
            FROM nova_imported_streams
-           WHERE status != 'dead'
+           WHERE status = 'active'
              AND ${VOLATILE_SQL_PREDICATE}
              AND (last_checked_at IS NULL OR last_checked_at = '' OR last_checked_at < ?)
            ORDER BY COALESCE(last_checked_at, '') ASC, updated_at ASC
@@ -773,7 +774,7 @@ export function createDeadLinkScanner({
         });
         stats.expiringChecked = tier1Rows.length;
 
-        // Tier 2: Static non-expiring URLs due for their 12h periodic check (fill remaining batch slots)
+        // Tier 2: Static non-expiring URLs + needs_browser retries due for their 12h periodic check
         let tier2Rows = [];
         const remaining = lim - tier1Rows.length;
         if (remaining > 0) {
@@ -781,7 +782,7 @@ export function createDeadLinkScanner({
             `SELECT ${SELECT_STREAM_COLS}
              FROM nova_imported_streams
              WHERE status != 'dead'
-               AND NOT ${VOLATILE_SQL_PREDICATE}
+               AND (status = 'needs_browser' OR NOT ${VOLATILE_SQL_PREDICATE})
                AND (last_checked_at IS NULL OR last_checked_at = '' OR last_checked_at < ?)
              ORDER BY COALESCE(last_checked_at, '') ASC, updated_at ASC
              LIMIT ?`,
