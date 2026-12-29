@@ -33,6 +33,19 @@ function canRouteSegViaCfEdge(absTargetUrl) {
   if (/(limtx454mso\.com|:94\.249\.|nexabloom\.top|megaplay\.buzz|animanga\.fun|tv\.imgcdn\.kim|makhi25\.top|vmpx\.online|dramiyos-cdn\.com)/i.test(absTargetUrl)) return false;
   return true;
 }
+function canRouteLiveTvSegViaCfEdge(absTargetUrl) {
+  if (!canRouteSegViaCfEdge(absTargetUrl)) return false;
+  try {
+    const u = new URL(absTargetUrl);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+    // Cloudflare Workers fetch() rejects bare IPv4/IPv6 hosts and non-standard ports
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(u.hostname) || u.hostname.includes(':')) return false;
+    if (u.port && u.port !== '80' && u.port !== '443') return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const liveCatalog = createLiveCatalogManager({
   seedPath: path.join(ROOT, 'data', 'verified_catalog.json'),
@@ -554,7 +567,9 @@ function convertM3u8ForProxy(m3u8Text, baseUrl, refererUrl, headersJson = '', pr
             : (isMediaTag || /(\.m3u8(\?|&|%3F|$)|\/playlist\/)/i.test(absTarget))
               ? '/playlist.m3u8'
               : '';
-        if ((isInitMap || isKey) && proxyPath === '/api/hls-proxy' && canRouteSegViaCfEdge(absTarget)) {
+        const allowCfTag = (proxyPath === '/api/hls-proxy' && canRouteSegViaCfEdge(absTarget))
+          || (proxyPath === '/api/livetv-proxy' && canRouteLiveTvSegViaCfEdge(absTarget));
+        if ((isInitMap || isKey) && allowCfTag) {
           const isHeaderless = /(?:img\d*\.(?:hscow|fcxmb)\.com|vedge\.cursed\.st|free\.finepulfe\.xyz)\//i.test(absTarget);
           return `URI="${CF_SEGMENT_PROXY_URL}${suffix}?url=${encTarget}${isHeaderless ? '' : refParam}${isHeaderless ? '' : hdrParam}${cfKeyParam}"`;
         }
@@ -597,7 +612,9 @@ function convertM3u8ForProxy(m3u8Text, baseUrl, refererUrl, headersJson = '', pr
       const isHeaderlessSegCdn = !looksLikePlaylist && /(?:img\d*\.(?:hscow|fcxmb)\.com|vedge\.cursed\.st|free\.finepulfe\.xyz)\//i.test(absLineUrl);
       const effRefParam = isHeaderlessSegCdn ? '' : refParam;
       const effHdrParam = isHeaderlessSegCdn ? '' : hdrParam;
-      if (!looksLikePlaylist && proxyPath === '/api/hls-proxy' && canRouteSegViaCfEdge(absLineUrl)) {
+      const allowCfSeg = (proxyPath === '/api/hls-proxy' && canRouteSegViaCfEdge(absLineUrl))
+        || (proxyPath === '/api/livetv-proxy' && canRouteLiveTvSegViaCfEdge(absLineUrl));
+      if (!looksLikePlaylist && allowCfSeg) {
         outLines.push(`${CF_SEGMENT_PROXY_URL}${suffix}?url=${encUrl}${effRefParam}${effHdrParam}${apidParam}${cfKeyParam}`);
       } else {
         outLines.push(`${proxyPath}${suffix}?url=${encUrl}${effRefParam}${effHdrParam}${segFlag}${apidParam}`);
@@ -4578,6 +4595,108 @@ const deadLinkScanner = createDeadLinkScanner({
   }
 });
 
+let liveTvCatalogMem = { mtimeMs: 0, base: null, famelackSyncTs: 0, famelackSyncing: false, famelackOverlay: null, rawBuf: null, gzBuf: null };
+
+function loadBaseLiveTvCatalog() {
+  const filePath = path.join(ROOT, 'data', 'livetv_channels.json');
+  try {
+    const st = fs.statSync(filePath);
+    if (liveTvCatalogMem.base && liveTvCatalogMem.mtimeMs === st.mtimeMs) {
+      return liveTvCatalogMem.base;
+    }
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    liveTvCatalogMem.base = parsed;
+    liveTvCatalogMem.mtimeMs = st.mtimeMs;
+    liveTvCatalogMem.rawBuf = null;
+    liveTvCatalogMem.gzBuf = null;
+    return parsed;
+  } catch {
+    return { version: 'v270', updatedAt: new Date().toISOString(), sources: ['Famelack', 'FreeTVGarden', 'Curated'], count: 0, channels: [] };
+  }
+}
+
+async function syncFamelackLiveOverlay() {
+  if (liveTvCatalogMem.famelackSyncing) return;
+  liveTvCatalogMem.famelackSyncing = true;
+  try {
+    const resp = await fetch('https://data.famelack.com/v2/tv/countries/bd.json', {
+      headers: { 'User-Agent': UA, Accept: 'application/json' },
+      signal: AbortSignal.timeout(5500)
+    });
+    if (!resp.ok) return;
+    const list = await resp.json();
+    if (!Array.isArray(list)) return;
+    const map = new Map();
+    for (const item of list) {
+      const key = String(item?.name || '').trim().toLowerCase();
+      if (!key) continue;
+      const yt = Array.isArray(item?.sources?.youtube) ? item.sources.youtube.find(u => /^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\//i.test(String(u || ''))) : '';
+      const hls = Array.isArray(item?.sources?.streams) ? item.sources.streams.map(s => String(s?.url || '').trim()).filter(u => /^https?:\/\//i.test(u)) : [];
+      map.set(key, { yt: yt || '', hls });
+    }
+    if (map.size > 0) {
+      liveTvCatalogMem.famelackOverlay = map;
+      liveTvCatalogMem.famelackSyncTs = Date.now();
+      liveTvCatalogMem.rawBuf = null;
+      liveTvCatalogMem.gzBuf = null;
+    }
+  } catch {
+    // Non-fatal: keep existing verified base catalog
+  } finally {
+    liveTvCatalogMem.famelackSyncing = false;
+  }
+}
+
+async function handleLiveTvCatalog(req, res, searchParams) {
+  const forceRefresh = searchParams.get('refresh') === '1';
+  const base = loadBaseLiveTvCatalog();
+  const stale = !liveTvCatalogMem.famelackSyncTs || (Date.now() - liveTvCatalogMem.famelackSyncTs > 30 * 60 * 1000);
+  if (forceRefresh) {
+    await syncFamelackLiveOverlay();
+  } else if (stale) {
+    syncFamelackLiveOverlay().catch(() => {});
+  }
+
+  if (!liveTvCatalogMem.rawBuf || !liveTvCatalogMem.gzBuf) {
+    const overlay = liveTvCatalogMem.famelackOverlay;
+    const channels = (Array.isArray(base.channels) ? base.channels : []).map((ch) => {
+      if (!overlay || !ch.famelackName) return ch;
+      const hit = overlay.get(String(ch.famelackName).trim().toLowerCase());
+      if (!hit) return ch;
+      if (ch.type === 'youtube' && hit.yt && hit.yt !== ch.url) {
+        return { ...ch, url: hit.yt };
+      }
+      if (ch.type === 'hls' && hit.yt) {
+        const nextBackups = (Array.isArray(ch.backups) ? ch.backups : []).filter(u => !/youtube(?:-nocookie)?\.com\/embed\//i.test(u));
+        nextBackups.push(hit.yt);
+        return { ...ch, backups: nextBackups };
+      }
+      return ch;
+    });
+    const payload = {
+      ok: true,
+      version: base.version || 'v270',
+      updatedAt: base.updatedAt || new Date().toISOString(),
+      famelackSyncedAt: liveTvCatalogMem.famelackSyncTs ? new Date(liveTvCatalogMem.famelackSyncTs).toISOString() : null,
+      sources: base.sources || ['Famelack', 'FreeTVGarden', 'Curated'],
+      count: channels.length,
+      channels
+    };
+    liveTvCatalogMem.rawBuf = Buffer.from(JSON.stringify(payload), 'utf8');
+    liveTvCatalogMem.gzBuf = zlib.gzipSync(liveTvCatalogMem.rawBuf, { level: 5 });
+  }
+
+  return sendGzippableBuffer(
+    req,
+    res,
+    200,
+    'application/json; charset=utf-8',
+    liveTvCatalogMem.rawBuf,
+    liveTvCatalogMem.gzBuf,
+    'public, max-age=120'
+  );
+}
+
 async function handleDeadLinkScannerStatus(req, res) {
   const body = JSON.stringify({
     ok: true,
@@ -4779,6 +4898,8 @@ const server = http.createServer(async (req, res) => {
       await handleSubFile(req, res, parsedUrl.searchParams);
     } else if (rawRel === 'api/hls-proxy' || rawRel.startsWith('api/hls-proxy/')) {
       await handleHlsProxy(req, res, parsedUrl.searchParams, false, rawRel);
+    } else if (rawRel === 'api/livetv-catalog') {
+      await handleLiveTvCatalog(req, res, parsedUrl.searchParams);
     } else if (rawRel === 'api/livetv-proxy' || rawRel.startsWith('api/livetv-proxy/')) {
       await handleHlsProxy(req, res, parsedUrl.searchParams, true, rawRel);
     } else if (rawRel === 'api/media-proxy' || rawRel.startsWith('api/media-proxy/')) {
