@@ -17,8 +17,8 @@ import {
   encodeVirtualId,
   decodeVirtualId,
   lookupVirtualIdBySlug
-} from './tmdb.js?v=v252';
-import { supabase } from './supabase.js?v=v252';
+} from './tmdb.js?v=v253';
+import { supabase } from './supabase.js?v=v253';
 
 const $ = id => document.getElementById(id);
 const root = $('detailContent');
@@ -612,19 +612,6 @@ async function load() {
           <!-- Custom Netflix-Style Subtitle Overlay (100% iPhone, Android, Desktop & Fullscreen Compatible) -->
           <div id="novaSubtitleCaptionBox" hidden class="absolute left-3 right-3 sm:left-8 sm:right-8 bottom-14 sm:bottom-16 z-20 flex justify-center pointer-events-none transition-[bottom] duration-200">
             <span id="novaSubtitleCaptionText" dir="auto" class="inline-block max-w-[92%] text-center font-bold leading-snug text-white bg-black/75 backdrop-blur-[2px] px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-md shadow-[0_2px_12px_rgba(0,0,0,0.95)] [text-shadow:0_1px_4px_rgba(0,0,0,0.95)] text-sm sm:text-lg whitespace-pre-line"></span>
-          </div>
-
-          <!-- Authentic OTT Center Transport Overlay (↺10 • Play/Pause • ↻10 — Auto-hides with HUD) -->
-          <div id="novaCenterTransport" hidden>
-            <button id="centerRewBtn" type="button" class="ott-center-skip-btn" aria-label="Rewind 10 seconds" title="Rewind 10s">
-              <span class="material-symbols-outlined text-[24px] sm:text-[28px]">replay_10</span>
-            </button>
-            <button id="centerPlayPauseBtn" type="button" class="ott-center-play-btn" aria-label="Play or Pause" title="Play / Pause">
-              <span id="centerPlayPauseIcon" class="material-symbols-outlined text-[32px] sm:text-[38px]" style="font-variation-settings: 'FILL' 1;">pause</span>
-            </button>
-            <button id="centerFwdBtn" type="button" class="ott-center-skip-btn" aria-label="Forward 10 seconds" title="Forward 10s">
-              <span class="material-symbols-outlined text-[24px] sm:text-[28px]">forward_10</span>
-            </button>
           </div>
 
           <!-- Authentic 2-Column Audio & Subtitles Overlay Modal (Netflix / JioHotstar / Prime / Apple TV+) -->
@@ -1233,11 +1220,6 @@ async function load() {
   const playerFrameWrap = $('playerFrameWrap');
   const videoEl = $('novaInlineVideo');
   const customControlBar = $('novaCustomControlBar');
-  const centerTransportEl = $('novaCenterTransport');
-  const centerPlayPauseBtn = $('centerPlayPauseBtn');
-  const centerPlayPauseIcon = $('centerPlayPauseIcon');
-  const centerRewBtn = $('centerRewBtn');
-  const centerFwdBtn = $('centerFwdBtn');
   const topBrandEl = $('novaPlayerTopBrand');
   const topTitleEl = $('novaPlayerTopTitle');
   const topActionsEl = $('novaPlayerTopActions');
@@ -2068,7 +2050,6 @@ async function load() {
     if (isPlayerLocked) return;
     if (!customControlBar || customControlBar.hidden) return;
     customControlBar.classList.remove('nova-controls-auto-hidden');
-    if (centerTransportEl) centerTransportEl.classList.remove('nova-controls-auto-hidden');
     syncCaptionBottomOffset(true);
     if (topBrandEl) topBrandEl.style.opacity = '1';
     if (topActionsEl) {
@@ -2083,7 +2064,6 @@ async function load() {
         const stillClosed = (!epDrawerEl || epDrawerEl.hidden) && (!audioSubsModal || audioSubsModal.hidden) && (!barSettingsMenu || barSettingsMenu.hidden) && (!barVolPopup || barVolPopup.hidden);
         if (videoEl && !videoEl.paused && stillClosed && !isPlayerLocked) {
           customControlBar.classList.add('nova-controls-auto-hidden');
-          if (centerTransportEl) centerTransportEl.classList.add('nova-controls-auto-hidden');
           syncCaptionBottomOffset(false);
           if (topBrandEl) topBrandEl.style.opacity = '0';
           if (topActionsEl) {
@@ -2102,7 +2082,6 @@ async function load() {
     if (videoEl && videoEl.paused) return;
     clearTimeout(controlsHideTimer);
     customControlBar.classList.add('nova-controls-auto-hidden');
-    if (centerTransportEl) centerTransportEl.classList.add('nova-controls-auto-hidden');
     syncCaptionBottomOffset(false);
     if (topBrandEl) topBrandEl.style.opacity = '0';
     if (topActionsEl) {
@@ -2134,7 +2113,6 @@ async function load() {
       if (epDrawerEl) epDrawerEl.hidden = true;
       if (audioSubsModal) audioSubsModal.hidden = true;
       if (customControlBar) customControlBar.classList.add('nova-controls-auto-hidden');
-      if (centerTransportEl) centerTransportEl.classList.add('nova-controls-auto-hidden');
       if (topBrandEl) topBrandEl.style.opacity = '0';
       if (topActionsEl) {
         topActionsEl.style.opacity = '0';
@@ -2558,7 +2536,6 @@ async function load() {
       const modalsClosed = (!barSettingsMenu || barSettingsMenu.hidden) && (!epDrawerEl || epDrawerEl.hidden) && (!audioSubsModal || audioSubsModal.hidden);
       if (videoEl && !videoEl.paused && customControlBar && !customControlBar.hidden && modalsClosed) {
         customControlBar.classList.add('nova-controls-auto-hidden');
-        if (centerTransportEl) centerTransportEl.classList.add('nova-controls-auto-hidden');
         if (topBrandEl) topBrandEl.style.opacity = '0';
         if (topActionsEl) {
           topActionsEl.style.opacity = '0';
@@ -2849,9 +2826,6 @@ async function load() {
   if (barPlayBtn) barPlayBtn.addEventListener('click', (e) => { e.stopPropagation(); togglePlayPause(); });
   if (barRewBtn) barRewBtn.addEventListener('click', (e) => { e.stopPropagation(); seekBySeconds(-10); });
   if (barFwdBtn) barFwdBtn.addEventListener('click', (e) => { e.stopPropagation(); seekBySeconds(10); });
-  if (centerPlayPauseBtn) centerPlayPauseBtn.addEventListener('click', (e) => { e.stopPropagation(); togglePlayPause(); });
-  if (centerRewBtn) centerRewBtn.addEventListener('click', (e) => { e.stopPropagation(); seekBySeconds(-10); });
-  if (centerFwdBtn) centerFwdBtn.addEventListener('click', (e) => { e.stopPropagation(); seekBySeconds(10); });
 
   // Single tap toggles HUD (never pauses), Double tap ±10s seek, AND Press-and-Hold 2x Speed
   if (videoEl) {
@@ -2975,7 +2949,6 @@ async function load() {
 
     videoEl.addEventListener('play', () => {
       if (barPlayIcon) barPlayIcon.textContent = 'pause';
-      if (centerPlayPauseIcon) centerPlayPauseIcon.textContent = 'pause';
       hideTapToPlay();
       showControlsTemporarily();
     });
@@ -2983,7 +2956,6 @@ async function load() {
       hasPlayedCurrentMount = true;
       if (previewImg) previewImg.hidden = true;
       if (barPlayIcon) barPlayIcon.textContent = 'pause';
-      if (centerPlayPauseIcon) centerPlayPauseIcon.textContent = 'pause';
       hideTapToPlay();
       hidePlayerLoading();
       syncPlaybackProgressUI();
@@ -2992,7 +2964,6 @@ async function load() {
     videoEl.addEventListener('pause', () => {
       cancelHold2x();
       if (barPlayIcon) barPlayIcon.textContent = 'play_arrow';
-      if (centerPlayPauseIcon) centerPlayPauseIcon.textContent = 'play_arrow';
       showControlsTemporarily();
     });
     videoEl.addEventListener('waiting', () => {
@@ -4229,7 +4200,6 @@ async function load() {
     if (customControlBar) customControlBar.hidden = false;
     if (topBrandEl) topBrandEl.hidden = false;
     if (topActionsEl) topActionsEl.hidden = false;
-    if (centerTransportEl) centerTransportEl.hidden = false;
     if (audioSubsModal) audioSubsModal.hidden = true;
     hideUpNextCard();
     if (skipIntroBtn) skipIntroBtn.hidden = true;
@@ -4696,7 +4666,6 @@ async function load() {
     if (customControlBar) customControlBar.hidden = true;
     if (topBrandEl) topBrandEl.hidden = true;
     if (topActionsEl) topActionsEl.hidden = true;
-    if (centerTransportEl) centerTransportEl.hidden = true;
     if (audioSubsModal) audioSubsModal.hidden = true;
     if (iframeHost) {
       iframeHost.hidden = true;
@@ -4798,7 +4767,6 @@ async function load() {
       if (customControlBar) customControlBar.hidden = true;
       if (topBrandEl) topBrandEl.hidden = true;
       if (topActionsEl) topActionsEl.hidden = true;
-      if (centerTransportEl) centerTransportEl.hidden = true;
       if (audioSubsModal) audioSubsModal.hidden = true;
       if (previewImg) previewImg.hidden = true;
       if (centerOverlay) centerOverlay.hidden = true;

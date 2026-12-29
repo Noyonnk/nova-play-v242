@@ -657,14 +657,14 @@
 
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v252').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v253').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-55-turso')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-56-turso')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/details.js?v=v252"></script>
-<script type="module" src="assets/maintenance.js?v=v252"></script>
+<script type="module" src="assets/details.js?v=v253"></script>
+<script type="module" src="assets/maintenance.js?v=v253"></script>
 </body>
 </html>
 
