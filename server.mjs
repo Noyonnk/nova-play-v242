@@ -3488,8 +3488,8 @@ async function resolveFastProviderOnServerInner(provider, mediaType, tmdbId, s, 
           source: x.source || ''
         }))
       : [];
-    const hasHindi = Boolean(row.has_hindi) || sources.some(src => /hindi|\bhi\b/i.test(String(src.language || src.label || ''))) || origLang === 'hi';
-    const hasEnglish = Boolean(row.has_english) || sources.some(src => /english|\ben\b/i.test(String(src.language || src.label || ''))) || origLang === 'en';
+    const hasHindi = sources.some(src => /hindi|\bhi\b/i.test(String(src.language || src.label || ''))) || origLang === 'hi';
+    const hasEnglish = sources.some(src => /english|\ben\b/i.test(String(src.language || src.label || ''))) || origLang === 'en';
     const provTag = row.primary_provider ? String(row.primary_provider).toUpperCase() : 'STUDIO';
     return {
       provider: 'turso',
@@ -3639,20 +3639,79 @@ async function resolveFastStreamOnServer({
               throw err;
             });
 
-    // TURSO-FIRST SEQUENTIAL GATE:
-    // If this title has a verified live stream in Turso (NOVA PRIME), serve it immediately
-    // WITHOUT launching 10 parallel fallback providers / V8 sandboxes (prevents Bot-Keep RAM OOM & cuts load time to <1s!).
+    // TURSO-FIRST SEQUENTIAL GATE (Hindi-Aware & Low-RAM):
+    // 1. Check Turso (NOVA PRIME) first WITHOUT launching 10 parallel providers / V8 sandboxes.
+    // 2. If Turso already has Hindi audio, return immediately (~400ms, minimal RAM).
+    // 3. If Turso only has English/Original (common on Hollywood imports), race ONLY lightweight zero-V8
+    //    Hindi dub resolvers (VidRock + Castle, 4.5s cap) so Hindi ALWAYS appears in the Audio menu too!
     if (liveCatalog?.turso?.configured) {
       const tursoWinner = await launchProv('turso', false).catch(() => null);
       if (tursoWinner?.sources?.length) {
+        let finalBundle = tursoWinner;
+        const extraBackups = [];
+        const tursoAlreadyHindi = tursoWinner.sources.some(s => /hindi|\bhi\b/i.test(`${s.language || ''} ${s.label || ''}`)) || effOrigLang === 'hi';
+        if (!tursoAlreadyHindi && (!skipVidrock || !skipCastle)) {
+          const hindiLookupTasks = [];
+          if (!skipVidrock) hindiLookupTasks.push(launchProv('vidrock', false));
+          if (!skipCastle) hindiLookupTasks.push(launchProv('castle', false));
+          hindiLookupTasks.forEach(p => p.catch(() => {}));
+
+          const onlyHindiTrack = (p) => p.then((b) => {
+            if (b?.sources?.length && serverBundleHasHindi(b, effOrigLang)) return b;
+            throw new Error('No Hindi track');
+          });
+          const hindiHitPromise = Promise.any(hindiLookupTasks.map(onlyHindiTrack));
+          hindiHitPromise.catch(() => {});
+
+          let hindiBundle = null;
+          try {
+            hindiBundle = await new Promise((resolve) => {
+              let done = false;
+              const finish = (val) => {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                resolve(val);
+              };
+              const timer = setTimeout(() => finish(null), 4500);
+              hindiHitPromise.then(b => finish(b)).catch(() => finish(null));
+            });
+          } catch {}
+
+          if (hindiBundle?.sources?.length) {
+            const hiSrcs = hindiBundle.sources.filter(s => /hindi|\bhi\b/i.test(`${s.language || ''} ${s.label || ''}`));
+            const pickHi = hiSrcs.length ? hiSrcs.slice(0, 1) : hindiBundle.sources.slice(0, 1);
+            const seenUrls = new Set(pickHi.map(s => s.url));
+            const enSrcs = tursoWinner.sources.filter(s => s?.url && !seenUrls.has(s.url)).slice(0, 2);
+            const mergedSubs = [...(tursoWinner.subtitles || [])];
+            const subSeen = new Set(mergedSubs.map(x => x.url));
+            for (const sub of (hindiBundle.subtitles || [])) {
+              if (sub?.url && !subSeen.has(sub.url)) {
+                subSeen.add(sub.url);
+                mergedSubs.push(sub);
+              }
+            }
+            finalBundle = {
+              ...tursoWinner,
+              hasHindi: true,
+              hasEnglish: Boolean(tursoWinner.hasEnglish) || enSrcs.some(s => /english|\ben\b/i.test(`${s.language || ''} ${s.label || ''}`)),
+              providerLabel: tursoWinner.providerLabel.includes('Hindi')
+                ? tursoWinner.providerLabel
+                : tursoWinner.providerLabel.replace(/\)$/, ' • Hindi/EN)'),
+              sources: [...pickHi, ...enSrcs],
+              subtitles: mergedSubs
+            };
+            extraBackups.push(hindiBundle);
+          }
+        }
         putFastStreamCache(key, {
           ts: Date.now(),
-          bundle: tursoWinner,
-          backups: [],
+          bundle: finalBundle,
+          backups: extraBackups,
           hint,
           failedProviders
         });
-        return { bundle: tursoWinner, backups: [], hint, failedProviders };
+        return { bundle: finalBundle, backups: extraBackups, hint, failedProviders };
       }
     }
 
