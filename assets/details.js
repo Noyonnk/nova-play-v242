@@ -17,8 +17,8 @@ import {
   encodeVirtualId,
   decodeVirtualId,
   lookupVirtualIdBySlug
-} from './tmdb.js?v=v261';
-import { supabase } from './supabase.js?v=v261';
+} from './tmdb.js?v=v262';
+import { supabase } from './supabase.js?v=v262';
 
 const $ = id => document.getElementById(id);
 const root = $('detailContent');
@@ -4372,8 +4372,70 @@ async function load() {
       }, 1500);
     };
 
-    const mountNativeDirectVideo = (directUrl) => {
+    const normalizeStandardQualityTier = (lv) => {
+      const h = Number(lv?.height || 0);
+      const w = Number(lv?.width || 0);
+      if (w >= 3600 || h >= 2000) return 2160;
+      if (w >= 2400 || h >= 1350) return 1440;
+      if (w >= 1800 || h >= 1000) return 1080;
+      if (w >= 1200 || h >= 680) return 720;
+      if (w >= 820 || h >= 460) return 480;
+      if (w >= 600 || h >= 300) return 360;
+      return h;
+    };
+
+    const parseNativeMasterVariants = (m3u8Text, baseUrl) => {
+      if (!m3u8Text || !/#EXT-X-STREAM-INF/i.test(m3u8Text)) return [];
+      const lines = String(m3u8Text).split(/\r?\n/);
+      const out = [];
+      for (let i = 0; i < lines.length; i++) {
+        const ln = lines[i].trim();
+        if (!/^#EXT-X-STREAM-INF:/i.test(ln)) continue;
+        let uriIdx = i + 1;
+        while (uriIdx < lines.length && (!lines[uriIdx].trim() || lines[uriIdx].trim().startsWith('#'))) {
+          uriIdx++;
+        }
+        if (uriIdx >= lines.length) continue;
+        const rawUri = lines[uriIdx].trim();
+        let absUri = rawUri;
+        try { absUri = new URL(rawUri, new URL(baseUrl, window.location.origin)).href; } catch {}
+        const resM = ln.match(/RESOLUTION=(\d+)x(\d+)/i);
+        const bwM = ln.match(/BANDWIDTH=(\d+)/i);
+        const width = resM ? Number(resM[1]) : 0;
+        const height = resM ? Number(resM[2]) : 0;
+        const bitrate = bwM ? Number(bwM[1]) : 0;
+        out.push({
+          idx: out.length,
+          width,
+          height,
+          bitrate,
+          stdHeight: normalizeStandardQualityTier({ width, height }),
+          uri: absUri
+        });
+        i = uriIdx;
+      }
+      return out;
+    };
+
+    const buildQualityFilteredUrl = (baseDirectUrl, pickedVariant) => {
+      if (!pickedVariant) return baseDirectUrl;
+      const isLocalHlsProxy = /^\/api\/hls-proxy\b/i.test(baseDirectUrl) || baseDirectUrl.includes('/api/hls-proxy');
+      if (isLocalHlsProxy) {
+        try {
+          const u = new URL(baseDirectUrl, window.location.origin);
+          const qParam = pickedVariant.stdHeight > 0 ? String(pickedVariant.stdHeight) : `idx:${pickedVariant.idx}`;
+          u.searchParams.set('q', qParam);
+          return baseDirectUrl.startsWith('/') ? `${u.pathname}${u.search}` : u.href;
+        } catch {}
+      }
+      return pickedVariant.uri || baseDirectUrl;
+    };
+
+    let nativeSelectedQualityVal = 'auto';
+
+    const mountNativeDirectVideo = (directUrl, initialSeekOverride = null, skipQualityInit = false) => {
       if (tokenGuard !== activeStreamToken || !videoEl) return;
+      const effectiveSeek = initialSeekOverride !== null ? Number(initialSeekOverride || 0) : seekSec;
       if (nativeAudioTrackCleanup) {
         try { nativeAudioTrackCleanup(); } catch {}
         nativeAudioTrackCleanup = null;
@@ -4382,6 +4444,67 @@ async function load() {
       videoEl.src = directUrl;
       videoEl.load();
       startPlaybackWatchdog();
+
+      if (!skipQualityInit && isHlsStream) {
+        const baseCleanUrl = srcObj.url;
+        const applyNativeVariants = (m3u8Text) => {
+          if (tokenGuard !== activeStreamToken) return;
+          const variants = parseNativeMasterVariants(m3u8Text, baseCleanUrl);
+          if (variants.length > 1) {
+            const seenHeights = new Set();
+            const qItems = [{ value: 'auto', label: '⚡ Auto (Recommended)', short: 'Auto', variant: null }];
+            variants
+              .slice()
+              .sort((a, b) => (b.stdHeight - a.stdHeight) || (b.width - a.width) || (b.bitrate - a.bitrate))
+              .forEach((v) => {
+                const hKey = v.stdHeight > 0 ? `${v.stdHeight}p` : `${Math.round(v.bitrate / 1000)}k`;
+                if (seenHeights.has(hKey)) return;
+                seenHeights.add(hKey);
+                const tag = v.stdHeight >= 2000
+                  ? `✨ ${v.stdHeight}p (4K UHD)`
+                  : v.stdHeight >= 1080
+                    ? `${v.stdHeight}p Full HD`
+                    : v.stdHeight >= 720
+                      ? `${v.stdHeight}p HD`
+                      : `${hKey} SD`;
+                qItems.push({ value: hKey, label: tag, short: hKey, variant: v });
+              });
+            if (qItems.length > 1) {
+              const onPickNativeQuality = (val) => {
+                const nextVal = String(val || 'auto');
+                const picked = qItems.find(x => String(x.value) === nextVal) || qItems[0];
+                if (nativeSelectedQualityVal === nextVal) return;
+                nativeSelectedQualityVal = nextVal;
+                renderQualityOptions(qItems, nativeSelectedQualityVal, onPickNativeQuality);
+                const resumeAt = Number(videoEl?.currentTime || 0);
+                const switchedUrl = nextVal === 'auto'
+                  ? baseCleanUrl
+                  : buildQualityFilteredUrl(baseCleanUrl, picked.variant);
+                showPlayerLoading();
+                showPlayerToast(`Quality: ${picked.short || picked.label}`, 'hd');
+                mountNativeDirectVideo(switchedUrl, resumeAt, true);
+              };
+              renderQualityOptions(qItems, nativeSelectedQualityVal, onPickNativeQuality);
+            }
+          } else {
+            const fixedQ = srcObj.quality || '720p HD';
+            renderQualityOptions(
+              [{ value: 'auto', label: `⚡ Auto (${fixedQ} • Single Quality)`, short: fixedQ.replace(/\s+HD$/i, '') }],
+              'auto',
+              () => {}
+            );
+          }
+        };
+
+        if (srcObj.inlineM3u8Text) {
+          applyNativeVariants(srcObj.inlineM3u8Text);
+        } else if (baseCleanUrl) {
+          fetch(baseCleanUrl, { cache: 'force-cache' })
+            .then(r => (r.ok ? r.text() : ''))
+            .then(txt => { if (txt) applyNativeVariants(txt); })
+            .catch(() => {});
+        }
+      }
 
       let nativeAutoHindiApplied = false;
       const syncNativeAudioTracks = () => {
@@ -4420,8 +4543,8 @@ async function load() {
         if (nativeReadyHandled || tokenGuard !== activeStreamToken) return;
         nativeReadyHandled = true;
         syncNativeAudioTracks();
-        if (seekSec > 2) {
-          try { videoEl.currentTime = seekSec; } catch {}
+        if (effectiveSeek > 2) {
+          try { videoEl.currentTime = effectiveSeek; } catch {}
         }
         snapToBufferedStart(false);
         videoEl.play().then(() => {
@@ -4451,8 +4574,13 @@ async function load() {
       videoEl.onerror = () => {
         if (tokenGuard !== activeStreamToken) return;
         stopPlaybackWatchdog();
+        if (skipQualityInit && nativeSelectedQualityVal !== 'auto') {
+          nativeSelectedQualityVal = 'auto';
+          mountNativeDirectVideo(srcObj.url, Number(videoEl?.currentTime || effectiveSeek || 0), true);
+          return;
+        }
         if (sourceIdx + 1 < bundle.sources.length) {
-          mountCustomBundleSource(bundle, sourceIdx + 1, seekSec, tokenGuard);
+          mountCustomBundleSource(bundle, sourceIdx + 1, effectiveSeek, tokenGuard);
         } else {
           if (bundle.provider) failedProviders.add(bundle.provider);
           autoFallbackToNextServer(tokenGuard);
@@ -4503,17 +4631,7 @@ async function load() {
       activeHlsInstance = hls;
       startPlaybackWatchdog();
 
-      const normalizeStandardQualityTier = (lv) => {
-        const h = Number(lv?.height || 0);
-        const w = Number(lv?.width || 0);
-        if (w >= 3600 || h >= 2000) return 2160;
-        if (w >= 2400 || h >= 1350) return 1440;
-        if (w >= 1800 || h >= 1000) return 1080;
-        if (w >= 1200 || h >= 680) return 720;
-        if (w >= 820 || h >= 460) return 480;
-        if (w >= 600 || h >= 300) return 360;
-        return h;
-      };
+      selectedQualityVal = '-1';
 
       const syncHlsMenus = () => {
         if (tokenGuard !== activeStreamToken) return;
@@ -4546,7 +4664,9 @@ async function load() {
           });
           const onPickQuality = (val) => {
             selectedQualityVal = String(val);
-            hls.currentLevel = Number(val);
+            const numVal = Number(val);
+            hls.nextLevel = numVal;
+            hls.currentLevel = numVal;
             renderQualityOptions(qItems, selectedQualityVal, onPickQuality);
             const pickedItem = qItems.find(x => String(x.value) === selectedQualityVal);
             if (pickedItem) showPlayerToast(`Quality: ${pickedItem.short || pickedItem.label}`, 'hd');

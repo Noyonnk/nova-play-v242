@@ -1,4 +1,4 @@
-const CACHE = 'nova-play-autostream-v158-64-turso';
+const CACHE = 'nova-play-autostream-v158-65-turso';
 const OFFLINE_ASSETS = ['./offline.html', './assets/icon-192.png'];
 
 self.addEventListener('install', (e) => {

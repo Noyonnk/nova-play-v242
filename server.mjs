@@ -856,6 +856,74 @@ async function pumpReaderToResponse(reader, headBuf, alreadyDone, res) {
   }
 }
 
+function normalizeMasterQualityHeight(w = 0, h = 0) {
+  const width = Number(w) || 0;
+  const height = Number(h) || 0;
+  if (width >= 3600 || height >= 2000) return 2160;
+  if (width >= 2400 || height >= 1350) return 1440;
+  if (width >= 1800 || height >= 1000) return 1080;
+  if (width >= 1200 || height >= 680) return 720;
+  if (width >= 820 || height >= 460) return 480;
+  if (width >= 600 || height >= 300) return 360;
+  return height;
+}
+
+function filterMasterM3u8ByQualityTier(m3u8Text, qualityFilter) {
+  const qRaw = String(qualityFilter || '').trim().toLowerCase();
+  if (!qRaw || qRaw === 'auto' || qRaw === '-1' || !m3u8Text || !/#EXT-X-STREAM-INF/i.test(m3u8Text)) {
+    return m3u8Text;
+  }
+  const lines = String(m3u8Text).split(/\r?\n/);
+  const headerAndMediaLines = [];
+  const variants = [];
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i];
+    if (/^#EXT-X-STREAM-INF:/i.test(ln)) {
+      let uriIdx = i + 1;
+      while (uriIdx < lines.length && (!lines[uriIdx].trim() || lines[uriIdx].trim().startsWith('#'))) {
+        uriIdx++;
+      }
+      if (uriIdx < lines.length) {
+        const resMatch = ln.match(/RESOLUTION=(\d+)x(\d+)/i);
+        const bwMatch = ln.match(/BANDWIDTH=(\d+)/i);
+        const w = resMatch ? Number(resMatch[1]) : 0;
+        const h = resMatch ? Number(resMatch[2]) : 0;
+        const bw = bwMatch ? Number(bwMatch[1]) : 0;
+        variants.push({
+          idx: variants.length,
+          infLine: ln,
+          uriLine: lines[uriIdx],
+          stdHeight: normalizeMasterQualityHeight(w, h),
+          bw
+        });
+        i = uriIdx;
+        continue;
+      }
+    }
+    headerAndMediaLines.push(ln);
+  }
+  if (!variants.length) return m3u8Text;
+
+  let picked = null;
+  const idxMatch = qRaw.match(/^idx:(\d+)$/);
+  if (idxMatch) {
+    picked = variants[Number(idxMatch[1])] || null;
+  } else {
+    const targetH = parseInt(qRaw.replace(/p$/i, ''), 10) || 0;
+    if (targetH > 0) {
+      const exact = variants.filter(v => v.stdHeight === targetH).sort((a, b) => b.bw - a.bw);
+      if (exact.length) {
+        picked = exact[0];
+      } else {
+        picked = variants.slice().sort((a, b) => Math.abs(a.stdHeight - targetH) - Math.abs(b.stdHeight - targetH) || b.bw - a.bw)[0];
+      }
+    }
+  }
+  if (!picked) return m3u8Text;
+  const cleanHeader = headerAndMediaLines.filter((l, idx, arr) => !(l === '' && arr[idx - 1] === ''));
+  return [...cleanHeader, picked.infLine, picked.uriLine, ''].join('\n');
+}
+
 async function handleHlsProxy(req, res, searchParams, isLiveTv = false, rawRel = '') {
   const targetUrl = searchParams.get('url') || '';
   let refUrl = searchParams.get('ref') || '';
@@ -863,6 +931,7 @@ async function handleHlsProxy(req, res, searchParams, isLiveTv = false, rawRel =
   const proxySegs = isLiveTv ? true : searchParams.get('segs') === '1';
   const rawMode = isLiveTv && searchParams.get('raw') === '1';
   const audioPid = !isLiveTv ? (parseInt(searchParams.get('apid') || '0', 10) || 0) : 0;
+  const qualityFilter = !isLiveTv ? String(searchParams.get('q') || '').trim() : '';
 
   if (!targetUrl.trim() || !/^https?:\/\//i.test(targetUrl)) {
     return sendBuffer(req, res, 400, 'text/plain; charset=utf-8', Buffer.from('Invalid target url'));
@@ -900,11 +969,21 @@ async function handleHlsProxy(req, res, searchParams, isLiveTv = false, rawRel =
     ? `${proxyPath}|${proxySegs ? 1 : 0}|${audioPid}|${targetUrl}|${refUrl}|${headersJson}`
     : '';
 
-  // Fast 1ms RAM cache hit for M3U8 playlists (prevents duplicate 542KB downloads between pre-verify & HLS.js!)
+  // Fast 1ms RAM cache hit for M3U8 playlists (prevents duplicate downloads & enables 0ms iOS quality switching!)
   if (manifestCacheKey) {
     const cached = hlsManifestCache.get(manifestCacheKey);
     if (cached && (Date.now() - cached.ts < HLS_MANIFEST_CACHE_TTL)) {
       res.setHeader('X-Nova-Manifest-Cache', 'HIT');
+      if (qualityFilter) {
+        const filteredRaw = Buffer.from(filterMasterM3u8ByQualityTier(cached.raw.toString('utf8'), qualityFilter), 'utf8');
+        const filteredGz = zlib.gzipSync(filteredRaw, { level: 5 });
+        return sendGzippableBuffer(
+          req, res, 200,
+          'application/vnd.apple.mpegurl; charset=utf-8',
+          filteredRaw, filteredGz,
+          'public, max-age=25'
+        );
+      }
       return sendGzippableBuffer(
         req, res, 200,
         'application/vnd.apple.mpegurl; charset=utf-8',
@@ -1223,9 +1302,20 @@ async function handleHlsProxy(req, res, searchParams, isLiveTv = false, rawRel =
       const usedRelay = isAnimangaRelayUrl || /^https?:\/\/(megacloud|upcloud)\.animanga\.fun\//i.test(up.finalUri || '');
       const effRef = usedRelay ? '' : (refUrl || up.finalUri);
       const effHdrs = usedRelay ? '' : headersJson;
-      const rewrittenBuf = Buffer.from(convertM3u8ForProxy(rawM3u8, up.finalUri, effRef, effHdrs, proxySegs, proxyPath, audioPid), 'utf8');
+      const rewrittenText = convertM3u8ForProxy(rawM3u8, up.finalUri, effRef, effHdrs, proxySegs, proxyPath, audioPid);
+      const rewrittenBuf = Buffer.from(rewrittenText, 'utf8');
       if (manifestCacheKey) {
         const entry = putHlsManifestCache(manifestCacheKey, rewrittenBuf);
+        if (qualityFilter) {
+          const filteredRaw = Buffer.from(filterMasterM3u8ByQualityTier(rewrittenText, qualityFilter), 'utf8');
+          const filteredGz = zlib.gzipSync(filteredRaw, { level: 5 });
+          return sendGzippableBuffer(
+            req, res, 200,
+            'application/vnd.apple.mpegurl; charset=utf-8',
+            filteredRaw, filteredGz,
+            'public, max-age=25'
+          );
+        }
         return sendGzippableBuffer(
           req, res, 200,
           'application/vnd.apple.mpegurl; charset=utf-8',
@@ -1233,8 +1323,11 @@ async function handleHlsProxy(req, res, searchParams, isLiveTv = false, rawRel =
           'public, max-age=25'
         );
       }
-      const gz = zlib.gzipSync(rewrittenBuf, { level: 5 });
-      return sendGzippableBuffer(req, res, 200, 'application/vnd.apple.mpegurl; charset=utf-8', rewrittenBuf, gz, '');
+      const outBuf = qualityFilter
+        ? Buffer.from(filterMasterM3u8ByQualityTier(rewrittenText, qualityFilter), 'utf8')
+        : rewrittenBuf;
+      const gz = zlib.gzipSync(outBuf, { level: 5 });
+      return sendGzippableBuffer(req, res, 200, 'application/vnd.apple.mpegurl; charset=utf-8', outBuf, gz, '');
     } else {
       const outBytes = (!rawMode && audioPid > 0) ? rewriteMpegTsSingleAudioPid(bytes, audioPid) : bytes;
       const ct = rawMode ? (up.contentType || 'text/plain; charset=utf-8') : (audioPid > 0 ? 'video/mp2t' : sniffMediaContentType(outBytes, up.contentType, targetUrl));
