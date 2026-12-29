@@ -3678,9 +3678,8 @@ async function resolveFastStreamOnServer({
 
       const tursoPromise = launchProv('turso', false).catch(() => null);
 
-      // Start lightweight hindiOnly VidRock & Castle IN PARALLEL right away when Turso row lacks Hindi!
-      let hindiHitPromise = null;
-      if (tursoPeek && !peekHasHindi && (!skipVidrock || !skipCastle)) {
+      const createHindiHitPromise = () => {
+        if (skipVidrock && skipCastle) return null;
         const hindiMeta = { ...meta, hindiOnly: true };
         const launchHindiOnly = (prov) =>
           resolveFastProviderOnServer(prov, mType, idNum, seasonNum, epNum, hindiMeta)
@@ -3694,11 +3693,14 @@ async function resolveFastStreamOnServer({
         if (!skipVidrock) hiTasks.push(launchHindiOnly('vidrock'));
         if (!skipCastle) hiTasks.push(launchHindiOnly('castle'));
         hiTasks.forEach(p => p.catch(() => {}));
-        if (hiTasks.length) {
-          hindiHitPromise = Promise.any(hiTasks);
-          hindiHitPromise.catch(() => {});
-        }
-      }
+        if (!hiTasks.length) return null;
+        const p = Promise.any(hiTasks);
+        p.catch(() => {});
+        return p;
+      };
+
+      // Start lightweight hindiOnly VidRock & Castle IN PARALLEL right away when Turso row lacks Hindi!
+      let hindiHitPromise = (tursoPeek && !peekHasHindi) ? createHindiHitPromise() : null;
 
       const tursoWinner = await tursoPromise;
       if (tursoWinner?.sources?.length) {
@@ -3731,6 +3733,10 @@ async function resolveFastStreamOnServer({
         let finalBundle = tursoWinner;
         const extraBackups = [];
         const tursoAlreadyHindi = tursoWinner.sources.some(s => /hindi|\bhi\b/i.test(`${s.language || ''} ${s.label || ''}`)) || effOrigLang === 'hi';
+
+        if (!tursoAlreadyHindi && !hindiHitPromise) {
+          hindiHitPromise = createHindiHitPromise();
+        }
 
         if (!tursoAlreadyHindi && hindiHitPromise) {
           const remainingMs = Math.max(2500, 8500 - (Date.now() - t0));
