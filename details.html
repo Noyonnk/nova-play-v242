@@ -399,30 +399,82 @@
     #playerMirrorBar {
       display: none !important;
     }
+    @keyframes novaChevWave {
+      0%, 100% { opacity: 0.22; transform: scale(0.92); }
+      45% { opacity: 1; transform: scale(1.06); }
+    }
+    @keyframes novaSeekArcPop {
+      0% { opacity: 0; transform: scale(0.86); }
+      25% { opacity: 1; transform: scale(1); }
+      100% { opacity: 0.85; transform: scale(1.03); }
+    }
     .nova-seek-ripple {
       position: absolute;
-      top: 50%;
-      transform: translateY(-50%) scale(0.88);
-      width: 84px;
-      height: 84px;
-      border-radius: 9999px;
-      background: rgba(10, 10, 10, 0.8);
-      border: 1.5px solid rgba(229, 9, 20, 0.75);
-      box-shadow: 0 0 24px rgba(229, 9, 20, 0.45);
-      backdrop-filter: blur(8px);
+      top: 0;
+      bottom: 0;
+      width: 40%;
+      max-width: 240px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 4px;
       color: #ffffff;
       z-index: 25;
       pointer-events: none;
       opacity: 0;
-      transition: opacity 0.2s ease, transform 0.2s ease;
+      transition: opacity 0.22s ease;
+      overflow: hidden;
+    }
+    .nova-seek-ripple.is-left {
+      left: 0;
+      border-top-right-radius: 55% 100%;
+      border-bottom-right-radius: 55% 100%;
+      background: radial-gradient(circle at 25% 50%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 55%, rgba(255, 255, 255, 0) 100%);
+    }
+    .nova-seek-ripple.is-right {
+      right: 0;
+      border-top-left-radius: 55% 100%;
+      border-bottom-left-radius: 55% 100%;
+      background: radial-gradient(circle at 75% 50%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 55%, rgba(255, 255, 255, 0) 100%);
     }
     .nova-seek-ripple.active {
       opacity: 1;
-      transform: translateY(-50%) scale(1);
+    }
+    .nova-seek-ripple.pulse-hit {
+      animation: novaSeekArcPop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .nova-seek-chevrons {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.85));
+    }
+    .nova-seek-chevrons svg {
+      width: 14px;
+      height: 14px;
+      opacity: 0.25;
+    }
+    @media (min-width: 640px) {
+      .nova-seek-chevrons svg { width: 18px; height: 18px; }
+    }
+    .nova-seek-ripple.active .nova-seek-chevrons svg:nth-child(1) { animation: novaChevWave 0.6s ease-in-out infinite 0s; }
+    .nova-seek-ripple.active .nova-seek-chevrons svg:nth-child(2) { animation: novaChevWave 0.6s ease-in-out infinite 0.12s; }
+    .nova-seek-ripple.active .nova-seek-chevrons svg:nth-child(3) { animation: novaChevWave 0.6s ease-in-out infinite 0.24s; }
+    .nova-seek-ripple.is-left.active .nova-seek-chevrons svg:nth-child(1) { animation-delay: 0.24s; }
+    .nova-seek-ripple.is-left.active .nova-seek-chevrons svg:nth-child(2) { animation-delay: 0.12s; }
+    .nova-seek-ripple.is-left.active .nova-seek-chevrons svg:nth-child(3) { animation-delay: 0s; }
+    .nova-seek-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: rgba(255, 255, 255, 0.96);
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.95);
+      white-space: nowrap;
+    }
+    @media (min-width: 640px) {
+      .nova-seek-label { font-size: 13px; }
     }
     @media (max-width: 768px) {
       #novaDriveStreamFrame {
@@ -700,14 +752,14 @@
 
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v259').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v260').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-62-turso')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-63-turso')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/details.js?v=v259"></script>
-<script type="module" src="assets/maintenance.js?v=v259"></script>
+<script type="module" src="assets/details.js?v=v260"></script>
+<script type="module" src="assets/maintenance.js?v=v260"></script>
 </body>
 </html>
 

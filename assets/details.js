@@ -17,8 +17,8 @@ import {
   encodeVirtualId,
   decodeVirtualId,
   lookupVirtualIdBySlug
-} from './tmdb.js?v=v259';
-import { supabase } from './supabase.js?v=v259';
+} from './tmdb.js?v=v260';
+import { supabase } from './supabase.js?v=v260';
 
 const $ = id => document.getElementById(id);
 const root = $('detailContent');
@@ -513,14 +513,22 @@ async function load() {
           <!-- Cloud Backup Embed / Trailer Iframe Host (Only shown for Cloud Backup servers or YouTube Trailer) -->
           <div id="novaStreamIframeHost" class="absolute inset-0 w-full h-full z-20 bg-black" hidden></div>
 
-          <!-- Left / Right 10s Seek Ripple Badges (Double-Tap & Arrow Keys) -->
-          <div id="seekRippleLeft" class="nova-seek-ripple left-6 sm:left-12">
-            <span class="material-symbols-outlined text-2xl">fast_rewind</span>
-            <span id="seekRippleLeftText" class="text-xs font-bold">-10s</span>
+          <!-- Left / Right 10s Seek Ripple Waves (YouTube/Netflix Cascading Chevrons) -->
+          <div id="seekRippleLeft" class="nova-seek-ripple is-left">
+            <div class="nova-seek-chevrons">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+            </div>
+            <span id="seekRippleLeftText" class="nova-seek-label">10 seconds</span>
           </div>
-          <div id="seekRippleRight" class="nova-seek-ripple right-6 sm:right-12">
-            <span class="material-symbols-outlined text-2xl">fast_forward</span>
-            <span id="seekRippleRightText" class="text-xs font-bold">+10s</span>
+          <div id="seekRippleRight" class="nova-seek-ripple is-right">
+            <div class="nova-seek-chevrons">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+            </div>
+            <span id="seekRippleRightText" class="nova-seek-label">10 seconds</span>
           </div>
 
           <!-- Mobile Gesture HUD (Brightness / Volume Swipe Indicator) -->
@@ -2792,12 +2800,23 @@ async function load() {
   const triggerSeekRipple = (dirSeconds) => {
     const isLeft = dirSeconds < 0;
     const el = $(isLeft ? 'seekRippleLeft' : 'seekRippleRight');
+    const other = $(isLeft ? 'seekRippleRight' : 'seekRippleLeft');
     const txt = $(isLeft ? 'seekRippleLeftText' : 'seekRippleRightText');
     if (!el) return;
-    if (txt) txt.textContent = `${dirSeconds > 0 ? '+' : ''}${dirSeconds}s`;
-    el.classList.add('active');
+    if (other) {
+      other.classList.remove('active', 'pulse-hit');
+      other.__accSec = 0;
+    }
+    el.__accSec = (el.classList.contains('active') ? (el.__accSec || 0) : 0) + Math.abs(dirSeconds);
+    if (txt) txt.textContent = `${el.__accSec} seconds`;
+    el.classList.remove('pulse-hit');
+    void el.offsetWidth;
+    el.classList.add('active', 'pulse-hit');
     clearTimeout(el.__hideTimer);
-    el.__hideTimer = setTimeout(() => el.classList.remove('active'), 520);
+    el.__hideTimer = setTimeout(() => {
+      el.classList.remove('active', 'pulse-hit');
+      el.__accSec = 0;
+    }, 680);
   };
 
   const togglePlayPause = () => {
