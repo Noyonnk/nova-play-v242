@@ -1,4 +1,4 @@
-import { supabase, fetchAllRows } from './supabase.js?v=v255';
+import { supabase, fetchAllRows } from './supabase.js?v=v256';
 window.__novaAppLoaded = true;
 
 function novaSlugify(text) {
@@ -1140,7 +1140,7 @@ function renderSearchDropdown() {
             <span class="px-1.5 py-0.5 rounded-sm border border-white/25 text-[9px] font-bold text-white uppercase">${qTag}</span>
             ${isTempDown
               ? `<span class="px-1.5 py-0.5 rounded-sm bg-amber-500/90 text-[9px] font-black text-black uppercase">Temporary Down</span>`
-              : `<span class="px-1.5 py-0.5 rounded-sm bg-primary-container text-[9px] font-bold text-white uppercase">${streamReady ? '▶ Play' : '⬇ Download'}</span>`
+              : `<span class="px-1.5 py-0.5 rounded-sm bg-primary-container text-[9px] font-bold text-white uppercase">▶ Play</span>`
             }
           </div>
         </div>
@@ -1306,13 +1306,13 @@ function render() {
       headingSub.textContent = `Browsing ${filter.value} titles on NOVA PLAY`;
     } else if (mainSectionType === 'movie') {
       headingTitle.textContent = 'Blockbuster Movies';
-      headingSub.textContent = 'Full-length feature movies ready for instant playback & direct download';
+      headingSub.textContent = 'Full-length feature movies ready for instant 4K playback';
     } else if (mainSectionType === 'series') {
       headingTitle.textContent = 'TV Shows & Web Series';
       headingSub.textContent = 'Complete seasons, episode packs & original series';
     } else {
       headingTitle.textContent = 'Trending & Latest Releases';
-      headingSub.textContent = 'Mastered in 4K UHD & Full HD — stream instantly or download directly';
+      headingSub.textContent = 'Mastered in 4K UHD & Full HD — stream instantly';
     }
   }
 
@@ -1517,17 +1517,12 @@ function renderFeatured() {
   }
 
   if (heroDesc) {
-    heroDesc.textContent = v.description || 'Stream in crystal-clear 4K HDR or download directly to your device from the NOVA PLAY high-speed vault.';
+    heroDesc.textContent = v.description || 'Stream in crystal-clear 4K HDR from the NOVA PLAY high-speed vault.';
   }
 
   if (heroPlayBtn) {
-    if (streamReady) {
-      heroPlayBtn.href = `${detailsHref}#preview-player`;
-      heroPlayBtn.innerHTML = `<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span><span>Play</span>`;
-    } else {
-      heroPlayBtn.href = detailsHref;
-      heroPlayBtn.innerHTML = `<span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;">download</span><span>Download</span>`;
-    }
+    heroPlayBtn.href = `${detailsHref}#preview-player`;
+    heroPlayBtn.innerHTML = `<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span><span>Play</span>`;
   }
   if (heroMoreBtn) heroMoreBtn.href = detailsHref;
 
@@ -1554,10 +1549,10 @@ function renderFeatured() {
     heroMobileTags.innerHTML = pills.join('<span class="text-[#E50914]">•</span>');
   }
   if (heroMobilePlayBtn) {
-    heroMobilePlayBtn.href = streamReady ? `${detailsHref}#preview-player` : detailsHref;
+    heroMobilePlayBtn.href = `${detailsHref}#preview-player`;
     heroMobilePlayBtn.innerHTML = `
-      <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">${streamReady ? 'play_arrow' : 'download'}</span>
-      <span>${streamReady ? 'Play' : 'Download'}</span>
+      <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+      <span>Play</span>
     `;
   }
 
@@ -2031,7 +2026,7 @@ function renderNotifyDropdown() {
         <div class="flex items-center gap-1.5 mt-1">
           <span class="px-1.5 py-0.5 rounded-sm bg-white/10 text-[9px] font-bold text-white uppercase">${mType}</span>
           <span class="px-1.5 py-0.5 rounded-sm border border-white/25 text-[9px] font-bold text-white uppercase">${qTag}</span>
-          <span class="px-1.5 py-0.5 rounded-sm bg-primary-container text-[9px] font-bold text-white uppercase">${streamReady ? '▶ Play' : '⬇ Download'}</span>
+          <span class="px-1.5 py-0.5 rounded-sm bg-primary-container text-[9px] font-bold text-white uppercase">▶ Play</span>
         </div>
       </div>
     `;

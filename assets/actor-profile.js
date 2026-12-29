@@ -1,4 +1,4 @@
-import { supabase, fetchAllRows } from './supabase.js?v=v255';
+import { supabase, fetchAllRows } from './supabase.js?v=v256';
 
 const $ = (id) => document.getElementById(id);
 
@@ -169,7 +169,6 @@ function createMovieCard(v, idx) {
   const card = document.createElement('div');
   card.className = 'group relative rounded-xl bg-surface-container-low border border-outline-variant/20 overflow-hidden flex flex-col hover:border-primary-container/50 glow-cyan-card transition-all duration-300 cursor-pointer';
   const detailsUrl = `details?id=${encodeURIComponent(v.id)}`;
-  const downloadUrl = `download?id=${encodeURIComponent(v.id)}`;
 
   card.addEventListener('click', () => {
     window.location.href = detailsUrl;
@@ -180,7 +179,7 @@ function createMovieCard(v, idx) {
   const cat = formatCategories(v.category, 'Cinema');
   const badge1 = v.custom_badge || v.badge || getMovieQuality(v);
   const shortName = currentActor?.name ? currentActor.name.trim().split(/\s+/).slice(-1)[0] : 'Star';
-  const desc = (v.description || '').trim() || `Stream or download ${v.title || 'this feature release'} in master Ultra HD quality on NOVA PLAY.`;
+  const desc = (v.description || '').trim() || `Stream ${v.title || 'this feature release'} in master Ultra HD quality on NOVA PLAY.`;
 
   const bannerWrap = document.createElement('div');
   bannerWrap.className = 'relative aspect-[16/8] overflow-hidden bg-surface-container-lowest';
@@ -253,20 +252,13 @@ function createMovieCard(v, idx) {
   const btnGroup = document.createElement('div');
   btnGroup.className = 'flex items-center gap-1';
 
-  const dlBtn = document.createElement('a');
-  dlBtn.href = downloadUrl;
-  dlBtn.title = 'Download Offline';
-  dlBtn.className = 'p-1 rounded-lg bg-surface-container hover:bg-surface-bright text-on-surface hover:text-primary transition-colors no-underline flex items-center justify-center';
-  dlBtn.innerHTML = `<span class="material-symbols-outlined text-[14px]">download</span>`;
-  dlBtn.addEventListener('click', (e) => e.stopPropagation());
-
   const streamBtn = document.createElement('a');
   streamBtn.href = detailsUrl;
   streamBtn.className = 'px-2.5 py-0.5 rounded bg-primary-container text-white font-label-md text-[11px] font-bold flex items-center gap-1 hover:bg-[#f6121d] glow-cyan-sm transition-all no-underline';
   streamBtn.innerHTML = `<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span><span>Watch</span>`;
   streamBtn.addEventListener('click', (e) => e.stopPropagation());
 
-  btnGroup.append(dlBtn, streamBtn);
+  btnGroup.append(streamBtn);
   bottomBar.append(resTag, btnGroup);
 
   contentWrap.append(topBlock, bottomBar);
@@ -584,7 +576,7 @@ async function main() {
     portraitWrap.innerHTML = `<span class="font-display-xl text-3xl font-extrabold text-primary">${(actor.name || 'A').slice(0, 1).toUpperCase()}</span>`;
   }
 
-  const defaultBio = `Widely recognized for captivating performances in ${formattedActorCat} cinema, ${actor.name} brings depth and screen presence to the NOVA PLAY Ultra HD catalog. Stream or download their complete master filmography below.`;
+  const defaultBio = `Widely recognized for captivating performances in ${formattedActorCat} cinema, ${actor.name} brings depth and screen presence to the NOVA PLAY Ultra HD catalog. Stream their complete master filmography below.`;
   const bioContent = (actor.biography || '').trim() || defaultBio;
   if (bioText) bioText.textContent = bioContent;
   if (bioToggle) {

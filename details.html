@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes"/>
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
   <meta name="apple-mobile-web-app-title" content="NOVA PLAY"/>
-  <title>NOVA PLAY &mdash; Watch &amp; Download 4K HDR</title>
+  <title>NOVA PLAY &mdash; Watch 4K HDR</title>
   <link rel="manifest" href="manifest.webmanifest"/>
   <style id="nova-maintenance-cloak">
     /* Instant render without maintenance cloak delay */
@@ -625,9 +625,6 @@
   <a href="#preview-player" data-pill-active="1" aria-label="Watch" title="Watch" class="h-11 px-5 rounded-full text-white flex items-center justify-center transition-colors duration-200 no-underline">
     <span class="material-symbols-outlined text-[24px] text-white" style="font-variation-settings: 'FILL' 1;">movie</span>
   </a>
-  <a href="#download-hub" data-nova-my-downloads-trigger="1" aria-label="My Downloads" title="My Downloads" class="relative h-11 px-4 rounded-full text-white/80 hover:text-white flex items-center justify-center transition-colors duration-200 no-underline">
-    <span class="material-symbols-outlined text-[24px]">download</span>
-  </a>
   <a href="actors" aria-label="Actors" title="Actors" class="h-11 px-4 rounded-full text-white/80 hover:text-white flex items-center justify-center transition-colors duration-200 no-underline">
     <span class="material-symbols-outlined text-[24px]">recent_actors</span>
   </a>
@@ -685,14 +682,14 @@
 
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v255').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v256').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-58-turso')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-59-turso')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/details.js?v=v255"></script>
-<script type="module" src="assets/maintenance.js?v=v255"></script>
+<script type="module" src="assets/details.js?v=v256"></script>
+<script type="module" src="assets/maintenance.js?v=v256"></script>
 </body>
 </html>
 

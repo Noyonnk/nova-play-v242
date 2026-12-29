@@ -206,13 +206,8 @@
         <span>🔄</span>
         <span>Retry Connection</span>
       </button>
-      <button type="button" id="viewDownloadsBtn" class="btn-secondary">
-        <span>📥</span>
-        <span>View My Downloads</span>
-      </button>
     </div>
 
-    <div id="offlineDlList" class="dl-list"></div>
     <div class="brand-foot">NOVA PLAY • 4K CINEMA HUB</div>
   </main>
 
@@ -221,8 +216,6 @@
     const statusLabel = document.getElementById('statusLabel');
     const headline = document.getElementById('headline');
     const retryBtn = document.getElementById('retryBtn');
-    const dlBtn = document.getElementById('viewDownloadsBtn');
-    const dlList = document.getElementById('offlineDlList');
 
     function handleReconnect() {
       card.classList.add('online-ok');
@@ -249,22 +242,6 @@
       }, 600);
     });
 
-    dlBtn.addEventListener('click', () => {
-      const showing = dlList.style.display === 'block';
-      if (showing) { dlList.style.display = 'none'; return; }
-      let items = [];
-      try { items = JSON.parse(localStorage.getItem('nova_user_downloads_history') || '[]'); } catch {}
-      if (!Array.isArray(items) || !items.length) {
-        dlList.innerHTML = '<div class="dl-item"><div class="dl-title">No Saved Downloads</div><div class="dl-meta">Downloaded movies &amp; episodes will appear here.</div></div>';
-      } else {
-        dlList.innerHTML = items.slice(0, 15).map(it =>
-          '<div class="dl-item"><div class="dl-title">' + String(it.title || '').replace(/[<>&]/g, '') +
-          '</div><div class="dl-meta">' + String(it.subtitle || '').replace(/[<>&]/g, '') +
-          ' • ' + String(it.quality || 'HD').replace(/[<>&]/g, '') + '</div></div>'
-        ).join('');
-      }
-      dlList.style.display = 'block';
-    });
   </script>
 </body>
 </html>

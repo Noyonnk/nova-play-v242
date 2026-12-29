@@ -1,4 +1,4 @@
-import { supabase, fetchAllRows } from './supabase.js?v=v255';
+import { supabase, fetchAllRows } from './supabase.js?v=v256';
 
 const $ = (id) => document.getElementById(id);
 

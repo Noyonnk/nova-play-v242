@@ -1,5 +1,5 @@
 // NOVA PLAY — Global maintenance protection for every public page.
-import { supabase } from './supabase.js?v=v255';
+import { supabase } from './supabase.js?v=v256';
 
 const ADMIN_EMAILS = ['noyon.me2022@gmail.com', 'eth.noyon@gmail.com'];
 const SETTINGS_KEY = 'nova_global_maintenance_checked';
@@ -324,7 +324,7 @@ export function renderNetflixMaintenanceOverlay(customMessage = '', isAdminPrevi
       </div>
       <h1 class="nova-nf-maint-title">WE’LL BE BACK SHORTLY</h1>
       <p class="nova-nf-maint-msg">${escapeHTML(customMessage || 'We are updating NOVA PLAY. Please check back soon.')}</p>
-      <p class="nova-nf-maint-sub">We’re upgrading our 4K Ultra HD streaming &amp; direct download servers to deliver an even faster Netflix-grade cinema experience.</p>
+      <p class="nova-nf-maint-sub">We’re upgrading our 4K Ultra HD streaming servers to deliver an even faster Netflix-grade cinema experience.</p>
       <div class="nova-nf-maint-bar"><span></span></div>
       <div class="nova-nf-maint-foot">
         <span>Upgrading 4K Cinema Nodes...</span>
@@ -572,7 +572,7 @@ async function initGlobalNotifications() {
           <div class="flex items-center gap-1.5 mt-1">
             <span class="px-1.5 py-0.5 rounded bg-surface-container-highest text-[9px] font-bold text-secondary uppercase">${mType}</span>
             <span class="px-1.5 py-0.5 rounded bg-surface-container-highest text-[9px] font-bold text-primary uppercase">${qTag}</span>
-            <span class="px-1.5 py-0.5 rounded bg-primary-container/20 border border-primary-container/40 text-[9px] font-bold text-primary uppercase">${streamReady ? '▶ Play Now' : '⬇ Download'}</span>
+            <span class="px-1.5 py-0.5 rounded bg-primary-container/20 border border-primary-container/40 text-[9px] font-bold text-primary uppercase">▶ Play Now</span>
           </div>
         </div>
       `;
@@ -852,7 +852,7 @@ function ensurePwaHeadAndServiceWorker() {
     document.head.appendChild(appleIcon);
   }
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v255').catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v256').catch(() => {});
   }
 }
 
@@ -1011,343 +1011,6 @@ if (document.readyState === 'loading') {
 }
 
 // ============================================================================
-// MY DOWNLOADS HISTORY TRACKER & NETFLIX-STYLE DOWNLOADS DRAWER (WEB + APP)
-// ============================================================================
-const DOWNLOADS_HISTORY_KEY = 'nova_user_downloads_history';
-
-function readDownloadsHistory() {
-  try {
-    const arr = JSON.parse(localStorage.getItem(DOWNLOADS_HISTORY_KEY) || '[]');
-    return Array.isArray(arr) ? arr : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeDownloadsHistory(items) {
-  try {
-    localStorage.setItem(DOWNLOADS_HISTORY_KEY, JSON.stringify((items || []).slice(0, 60)));
-  } catch {}
-  updateMyDownloadsBadges();
-}
-
-function formatDownloadTimeAgo(ts) {
-  const diff = Math.max(0, Date.now() - Number(ts || 0));
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d ago`;
-  try {
-    return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  } catch {
-    return 'Downloaded';
-  }
-}
-
-function updateMyDownloadsBadges() {
-  const count = readDownloadsHistory().length;
-  const headerBadge = document.getElementById('headerDownloadsBadge');
-  if (headerBadge) {
-    if (count > 0) {
-      headerBadge.textContent = count > 99 ? '99+' : String(count);
-      headerBadge.hidden = false;
-    } else {
-      headerBadge.hidden = true;
-    }
-  }
-}
-
-function recordUserDownload(entry) {
-  if (!entry || !entry.title) return;
-  const list = readDownloadsHistory();
-  const cleanTitle = String(entry.title).trim();
-  const cleanSub = String(entry.subtitle || 'Direct Cloud Download').trim();
-  const cleanQuality = String(entry.quality || 'HD').trim().toUpperCase();
-  const uid = `${cleanTitle.toLowerCase()}|${cleanSub.toLowerCase()}|${cleanQuality.toLowerCase()}`;
-
-  const item = {
-    uid,
-    videoId: String(entry.videoId || ''),
-    title: cleanTitle,
-    subtitle: cleanSub,
-    quality: cleanQuality,
-    thumbnail: String(entry.thumbnail || ''),
-    downloadUrl: String(entry.downloadUrl || ''),
-    detailsUrl: String(entry.detailsUrl || (entry.videoId ? `details?id=${encodeURIComponent(entry.videoId)}` : '')),
-    downloadedAt: Date.now()
-  };
-
-  const filtered = list.filter((x) => x && x.uid !== uid);
-  filtered.unshift(item);
-  writeDownloadsHistory(filtered);
-}
-
-window.__novaRecordDownload = recordUserDownload;
-
-function detectCurrentPageMediaInfo(clickedEl) {
-  const params = new URLSearchParams(location.search);
-  const videoId = params.get('id') || '';
-
-  // Try to get clean title from DOM or document.title
-  const h1 = document.querySelector('h1');
-  let title = (h1 && h1.textContent || '').trim();
-  if (!title || /loading/i.test(title)) {
-    title = (document.title || '').replace(/\s*[-—|]\s*NOVA PLAY.*$/i, '').replace(/^Download\s+/i, '').trim();
-  }
-  if (!title) title = 'NOVA PLAY Video';
-
-  // Try to get poster/thumbnail from DOM
-  let thumbnail = '';
-  const posterCandidates = document.querySelectorAll('img[src*="http"], img[src*="supabase"], img[src*="tmdb"]');
-  for (const img of posterCandidates) {
-    const src = img.getAttribute('src') || '';
-    if (src && !src.includes('icon-192') && !src.includes('icon-512') && !src.includes('nova-play-logo')) {
-      thumbnail = src;
-      break;
-    }
-  }
-
-  // Extract quality & subtitle from clicked element + nearby container
-  const elText = (clickedEl.textContent || '').replace(/\s+/g, ' ').trim();
-  const parentText = (clickedEl.closest('article, section, .rounded-xl, .rounded-lg, li, tr, div')?.textContent || '').replace(/\s+/g, ' ').trim();
-  const combined = `${elText} ${parentText}`;
-
-  let quality = 'HD';
-  if (/\b4k\b|2160p|uhd/i.test(elText)) quality = '4K UHD';
-  else if (/\b2k\b|1440p|qhd/i.test(elText)) quality = '2K QHD';
-  else if (/1080p|full\s*hd/i.test(elText)) quality = '1080p';
-  else if (/720p/i.test(elText)) quality = '720p';
-  else if (/\b4k\b|2160p/i.test(combined)) quality = '4K UHD';
-  else if (/\b2k\b|1440p/i.test(combined)) quality = '2K QHD';
-  else if (/1080p/i.test(combined)) quality = '1080p';
-  else if (/720p/i.test(combined)) quality = '720p';
-
-  let subtitle = 'Movie Direct Download';
-  const epMatch = combined.match(/S(?:eason)?\s*(\d+)\s*[•\-x]?\s*E(?:p(?:isode)?)?\s*(\d+)/i) || combined.match(/Episode\s*(\d+)/i);
-  const fullSeasonMatch = combined.match(/Full\s*Season\s*(\d+)/i) || combined.match(/Season\s*(\d+)\s*(?:ZIP|Pack|Complete)/i);
-  const groupMatch = combined.match(/Episodes?\s*(\d+)\s*[-–to]+\s*(\d+)/i);
-
-  if (fullSeasonMatch) {
-    subtitle = `Full Season ${fullSeasonMatch[1]} ZIP Pack`;
-  } else if (groupMatch) {
-    subtitle = `Episodes ${groupMatch[1]}–${groupMatch[2]} Pack`;
-  } else if (epMatch) {
-    subtitle = epMatch[2] ? `Season ${epMatch[1]} • Episode ${epMatch[2]}` : `Episode ${epMatch[1]}`;
-  } else if (/season|series|episode/i.test(combined)) {
-    subtitle = 'TV / Web Series Download';
-  }
-
-  const downloadUrl = clickedEl.getAttribute('href') || clickedEl.dataset?.downloadUrl || '';
-  const detailsUrl = videoId ? `details?id=${encodeURIComponent(videoId)}` : location.href;
-
-  return { videoId, title, subtitle, quality, thumbnail, downloadUrl, detailsUrl };
-}
-
-function attachGlobalDownloadClickTracker() {
-  document.addEventListener('click', (e) => {
-    const target = e.target.closest('a, button');
-    if (!target) return;
-    if (target.closest('#novaMyDownloadsSheet') || target.hasAttribute('data-nova-my-downloads-trigger') || target.hasAttribute('data-nova-app-download')) {
-      return;
-    }
-
-    const href = (target.getAttribute('href') || '').trim();
-    const txt = (target.textContent || '').trim();
-    const isDirectFileLink =
-      target.hasAttribute('download') ||
-      /\/api\/drive-download/i.test(href) ||
-      /drive\.google\.com|drive\.usercontent\.google\.com|mega\.nz|terabox|1024terabox|mediafire|pixeldrain|gofile/i.test(href);
-
-    const isInsideDownloadHub = Boolean(target.closest('#download-hub, #downloadContent, [data-download-card]'));
-    const looksLikeDownloadAction =
-      isDirectFileLink ||
-      (isInsideDownloadHub && /download|720p|1080p|2k|4k|zip|mp4|server/i.test(txt) && href && !href.startsWith('#') && !href.startsWith('javascript:'));
-
-    if (!looksLikeDownloadAction) return;
-
-    const info = detectCurrentPageMediaInfo(target);
-    recordUserDownload(info);
-  }, true);
-}
-
-function escapeHtmlSafe(str) {
-  return String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-}
-
-function openMyDownloadsModal() {
-  const existing = document.getElementById('novaMyDownloadsSheet');
-  if (existing) existing.remove();
-
-  if (!document.getElementById('novaMyDownloadsStyles')) {
-    const st = document.createElement('style');
-    st.id = 'novaMyDownloadsStyles';
-    st.textContent = `
-      @keyframes novaDlSheetIn {
-        0% { opacity: 0; transform: translateY(20px) scale(0.97); }
-        100% { opacity: 1; transform: translateY(0) scale(1); }
-      }
-      #novaMyDownloadsSheet {
-        position: fixed;
-        inset: 0;
-        z-index: 9992;
-        background: rgba(0, 0, 0, 0.8);
-        backdrop-filter: blur(10px);
-        -webkit-backdrop-filter: blur(10px);
-        display: flex;
-        align-items: flex-end;
-        justify-content: center;
-        padding: 12px;
-      }
-      @media (min-width: 640px) {
-        #novaMyDownloadsSheet { align-items: center; padding: 20px; }
-      }
-      .nova-dl-panel {
-        width: 100%;
-        max-width: 480px;
-        max-height: 82vh;
-        background: #141417;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        border-top: 3px solid #E50914;
-        border-radius: 20px;
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-        color: #ffffff;
-        box-shadow: 0 28px 80px rgba(0, 0, 0, 0.95);
-        animation: novaDlSheetIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-        font-family: 'Manrope', sans-serif;
-      }
-    `;
-    document.head.appendChild(st);
-  }
-
-  const sheet = document.createElement('div');
-  sheet.id = 'novaMyDownloadsSheet';
-  sheet.setAttribute('role', 'dialog');
-  sheet.setAttribute('aria-modal', 'true');
-
-  const renderSheetBody = () => {
-    const items = readDownloadsHistory();
-    const isDetailsPage = (location.pathname || '').toLowerCase().includes('/details');
-
-    sheet.innerHTML = `
-      <div class="nova-dl-panel">
-        <div style="padding:15px 18px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:10px;background:#19191d;">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <div style="width:34px;height:34px;border-radius:10px;background:rgba(229,9,20,0.18);border:1px solid rgba(229,9,20,0.45);display:flex;align-items:center;justify-content:center;color:#ff4d57;">
-              <span class="material-symbols-outlined" style="font-size:20px;">download_done</span>
-            </div>
-            <div>
-              <h3 style="margin:0;font-family:'Outfit',sans-serif;font-size:16px;font-weight:800;color:#fff;line-height:1.2;">My Downloads</h3>
-              <p style="margin:2px 0 0;font-size:11px;color:#a3a3a3;">${items.length} ${items.length === 1 ? 'item' : 'items'} saved on this device</p>
-            </div>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            ${items.length > 0 ? `<button type="button" id="novaDlClearAllBtn" style="padding:5px 10px;border-radius:8px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);color:#ff6b72;font-size:11px;font-weight:700;cursor:pointer;">Clear All</button>` : ''}
-            <button type="button" id="novaDlCloseBtn" aria-label="Close" style="width:32px;height:32px;border-radius:999px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);color:#fff;font-size:16px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
-          </div>
-        </div>
-
-        <div style="padding:14px 16px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:10px;">
-          ${items.length === 0
-            ? `<div style="text-align:center;padding:34px 16px;">
-                 <span class="material-symbols-outlined" style="font-size:42px;color:#52525b;margin-bottom:8px;">cloud_download</span>
-                 <div style="font-family:'Outfit',sans-serif;font-size:15px;font-weight:800;color:#fff;">No Downloads Yet</div>
-                 ${isDetailsPage ? `<button type="button" id="novaDlJumpToHubBtn" style="margin-top:16px;padding:9px 18px;border-radius:10px;background:#E50914;border:none;color:#fff;font-size:12px;font-weight:800;cursor:pointer;">Go to Download Options ↓</button>` : ''}
-               </div>`
-            : items.map((it, idx) => `
-                <div style="display:flex;align-items:center;gap:12px;padding:10px;border-radius:14px;background:#1c1c21;border:1px solid rgba(255,255,255,0.09);">
-                  <div style="width:48px;height:66px;border-radius:8px;overflow:hidden;background:#0f0f12;border:1px solid rgba(255,255,255,0.12);flex-shrink:0;display:flex;align-items:center;justify-content:center;">
-                    ${it.thumbnail
-                      ? `<img src="${escapeHtmlSafe(it.thumbnail)}" alt="" style="width:100%;height:100%;object-fit:cover;">`
-                      : `<span style="font-family:'Bebas Neue',sans-serif;font-size:24px;color:#E50914;font-weight:900;">N</span>`
-                    }
-                  </div>
-                  <div style="flex:1;min-width:0;">
-                    <div style="font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtmlSafe(it.title)}</div>
-                    <div style="font-size:11px;color:#b3b3b3;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtmlSafe(it.subtitle)}</div>
-                    <div style="display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap;">
-                      <span style="padding:2px 6px;border-radius:4px;background:rgba(229,9,20,0.2);border:1px solid rgba(229,9,20,0.45);color:#ff6b72;font-size:9.5px;font-weight:800;">${escapeHtmlSafe(it.quality)}</span>
-                      <span style="font-size:10px;color:#888;">${escapeHtmlSafe(formatDownloadTimeAgo(it.downloadedAt))}</span>
-                    </div>
-                  </div>
-                  <div style="display:flex;flex-direction:column;gap:5px;flex-shrink:0;">
-                    <div style="display:flex;align-items:center;gap:5px;">
-                      ${it.detailsUrl ? `<a href="${escapeHtmlSafe(it.detailsUrl)}" title="Watch" style="width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,0.1);color:#fff;display:flex;align-items:center;justify-content:center;text-decoration:none;"><span class="material-symbols-outlined" style="font-size:18px;">play_arrow</span></a>` : ''}
-                      ${it.downloadUrl ? `<a href="${escapeHtmlSafe(it.downloadUrl)}" target="_blank" rel="noopener noreferrer" title="Download Again" style="width:32px;height:32px;border-radius:8px;background:#E50914;color:#fff;display:flex;align-items:center;justify-content:center;text-decoration:none;"><span class="material-symbols-outlined" style="font-size:18px;">download</span></a>` : ''}
-                      <button type="button" data-dl-remove="${idx}" title="Remove" style="width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,0.06);border:none;color:#999;display:flex;align-items:center;justify-content:center;cursor:pointer;"><span class="material-symbols-outlined" style="font-size:17px;">delete</span></button>
-                    </div>
-                  </div>
-                </div>
-              `).join('')
-          }
-        </div>
-
-        ${isDetailsPage && items.length > 0
-          ? `<div style="padding:10px 16px;border-top:1px solid rgba(255,255,255,0.08);background:#18181c;text-align:center;">
-               <button type="button" id="novaDlJumpToHubBtn" style="width:100%;padding:9px;border-radius:10px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#fff;font-size:12px;font-weight:700;cursor:pointer;">⬇ Download Current Title Options</button>
-             </div>`
-          : ''
-        }
-      </div>
-    `;
-
-    sheet.querySelector('#novaDlCloseBtn')?.addEventListener('click', () => sheet.remove());
-    sheet.querySelector('#novaDlClearAllBtn')?.addEventListener('click', () => {
-      writeDownloadsHistory([]);
-      renderSheetBody();
-    });
-    sheet.querySelector('#novaDlJumpToHubBtn')?.addEventListener('click', () => {
-      sheet.remove();
-      const hub = document.getElementById('download-hub');
-      if (hub) hub.scrollIntoView({ behavior: 'smooth' });
-    });
-    sheet.querySelectorAll('[data-dl-remove]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const idx = Number(btn.getAttribute('data-dl-remove'));
-        const cur = readDownloadsHistory();
-        cur.splice(idx, 1);
-        writeDownloadsHistory(cur);
-        renderSheetBody();
-      });
-    });
-  };
-
-  sheet.addEventListener('click', (e) => {
-    if (e.target === sheet) sheet.remove();
-  });
-
-  renderSheetBody();
-  document.body.appendChild(sheet);
-}
-
-window.__novaOpenMyDownloads = openMyDownloadsModal;
-
-function initMyDownloadsSystem() {
-  attachGlobalDownloadClickTracker();
-  updateMyDownloadsBadges();
-
-  document.querySelectorAll('[data-nova-my-downloads-trigger]').forEach((btn) => {
-    if (btn.dataset.novaDlTriggerBound === '1') return;
-    btn.dataset.novaDlTriggerBound = '1';
-    btn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      openMyDownloadsModal();
-    });
-  });
-}
-
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initMyDownloadsSystem);
-} else {
-  initMyDownloadsSystem();
-}
-
-// ============================================================================
 // UNIQUE NOVA PLAY LIVE OFFLINE / NO INTERNET SIGNAL RADAR OVERLAY
 // ============================================================================
 function showNovaOfflineOverlay() {
@@ -1435,10 +1098,6 @@ function showNovaOfflineOverlay() {
           <span>🔄</span>
           <span>Retry Connection</span>
         </button>
-        <button type="button" id="novaOfflineMyDlBtn" style="width:100%;height:40px;border-radius:12px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.14);color:#e5e5e5;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;">
-          <span>📥</span>
-          <span>View My Downloads</span>
-        </button>
       </div>
     </div>
   `;
@@ -1462,11 +1121,6 @@ function showNovaOfflineOverlay() {
     }, 550);
   });
 
-  overlay.querySelector('#novaOfflineMyDlBtn')?.addEventListener('click', () => {
-    if (typeof window.__novaOpenMyDownloads === 'function') {
-      window.__novaOpenMyDownloads();
-    }
-  });
 }
 
 function hideNovaOfflineOverlay(showBackOnlineToast = false) {
