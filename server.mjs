@@ -2607,7 +2607,7 @@ function parseProxyOrDirectSegTarget(segUrl, fallbackHdrs = {}, fallbackRef = ''
   return null;
 }
 
-async function fetchSegmentSampleOrFull(targetUrl, extraHdrs = {}, refUrl = '', timeoutMs = 4500) {
+async function fetchSegmentSampleOrFull(targetUrl, extraHdrs = {}, refUrl = '', timeoutMs = 4500, { sampleOnly: forceSampleOnly = false } = {}) {
   const isAnimangaRelayUrl = /^https?:\/\/(megacloud|upcloud)\.animanga\.fun\//i.test(targetUrl);
   const needsIpRelay = !isAnimangaRelayUrl && /(limtx454mso\.com|:94\.249\.|nexabloom\.top|megaplay\.buzz)/i.test(targetUrl);
   let effRef = refUrl;
@@ -2623,28 +2623,31 @@ async function fetchSegmentSampleOrFull(targetUrl, extraHdrs = {}, refUrl = '', 
   const t0 = Date.now();
   try {
     let upResp;
+    const reqRange = forceSampleOnly ? 'bytes=0-65535' : '';
     if (needsIpRelay) {
-      upResp = await openViaHlsRelayStream(targetUrl, extraHdrs, '', 'GET', controller.signal);
+      upResp = await openViaHlsRelayStream(targetUrl, extraHdrs, reqRange, 'GET', controller.signal);
     } else {
       const upHdrs = buildUpstreamHeaders(
         isAnimangaRelayUrl ? '' : effRef,
         isAnimangaRelayUrl ? '' : originUrl,
         isAnimangaRelayUrl ? null : extraHdrs,
-        ''
+        reqRange
       );
       try {
         upResp = await openUpstreamStream(targetUrl, upHdrs, 'GET', controller.signal);
       } catch (directErr) {
         if (!isAnimangaRelayUrl && /HTTP (403|404)/i.test(String(directErr?.message || ''))) {
-          upResp = await openViaHlsRelayStream(targetUrl, extraHdrs, '', 'GET', controller.signal);
+          upResp = await openViaHlsRelayStream(targetUrl, extraHdrs, reqRange, 'GET', controller.signal);
         } else {
           throw directErr;
         }
       }
     }
     const contentType = upResp.headers.get('content-type') || '';
-    const cl = parseInt(upResp.headers.get('content-length') || '0', 10) || 0;
-    const sampleOnly = cl > HLS_SEG_MAX_BYTES;
+    const crHdr = upResp.headers.get('content-range') || '';
+    const crTotalM = crHdr.match(/\/(\d+)$/);
+    const cl = (crTotalM ? Number(crTotalM[1]) : 0) || (parseInt(upResp.headers.get('content-length') || '0', 10) || 0);
+    const sampleOnly = forceSampleOnly || cl > HLS_SEG_MAX_BYTES;
     const readCap = sampleOnly ? 65536 : HLS_SEG_MAX_BYTES;
 
     if (!upResp.body) return { bytes: Buffer.alloc(0), complete: false, contentType };
@@ -2664,7 +2667,7 @@ async function fetchSegmentSampleOrFull(targetUrl, extraHdrs = {}, refUrl = '', 
         chunks.push(buf);
         total += buf.length;
         if (total >= readCap) {
-          // Large segment (e.g. 8MB 1080p multi-audio TS): we already have PAT/PMT + sync bytes in first 64KB!
+          // Large segment (e.g. 8MB 1080p multi-audio TS) or CF Edge probe: 64KB already has PAT/PMT + sync bytes!
           break;
         }
         if (cl === 0 && total >= 65536 && (Date.now() - t0) > 1200) {
@@ -2677,7 +2680,7 @@ async function fetchSegmentSampleOrFull(targetUrl, extraHdrs = {}, refUrl = '', 
       }
     }
     const bytes = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, total);
-    return { bytes, complete, contentType, segBytes: cl || bytes.length };
+    return { bytes, complete: !forceSampleOnly && complete, contentType, segBytes: cl || bytes.length };
   } finally {
     clearTimeout(timer);
   }
@@ -2696,7 +2699,7 @@ async function verifyAndCacheFirstMediaSegment(rewrittenMediaM3u8, fallbackHdrs 
   let segBytes = bytes ? bytes.length : 0;
   let wasLargeSegment = false;
   if (!bytes) {
-    const up = await fetchSegmentSampleOrFull(target.targetUrl, target.extraHdrs, target.refUrl, timeoutMs);
+    const up = await fetchSegmentSampleOrFull(target.targetUrl, target.extraHdrs, target.refUrl, timeoutMs, { sampleOnly: !target.cacheable });
     bytes = up?.bytes || null;
     if (!bytes || !bytes.length) throw new Error('First video segment returned empty body');
     segBytes = Number(up.segBytes || bytes.length || 0);
@@ -2817,6 +2820,30 @@ function parseMasterVariantsAndAudio(rewrittenMaster) {
   return { variants, audioUris };
 }
 
+async function probeHlsViaCfEdge(rawUrl, cleanHdrs = {}, ref = '', timeoutMs = 6500) {
+  const isHeaderless = /(?:img\d*\.(?:hscow|fcxmb)\.com|vedge\.cursed\.st|free\.finepulfe\.xyz)\//i.test(rawUrl);
+  const shortRef = isHeaderless ? '' : compactReferer(ref);
+  const hdrsJson = (!isHeaderless && cleanHdrs && Object.keys(cleanHdrs).length) ? JSON.stringify(cleanHdrs) : '';
+  const cfKeyParam = CF_SEGMENT_PROXY_KEY ? `&k=${encodeURIComponent(CF_SEGMENT_PROXY_KEY)}` : '';
+  const probeUrl = `${CF_SEGMENT_PROXY_URL}/probe?url=${encodeURIComponent(rawUrl)}${shortRef ? `&ref=${encodeURIComponent(shortRef)}` : ''}${hdrsJson ? `&headers=${encodeURIComponent(hdrsJson)}` : ''}${cfKeyParam}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 7500));
+  try {
+    const resp = await fetch(probeUrl, { method: 'GET', signal: controller.signal });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data?.ok) {
+      const msg = data?.error || `CF Edge probe HTTP ${resp.status}`;
+      const err = new Error(msg);
+      err._cfEdgeUpstreamErr = Boolean(data && typeof data.error === 'string');
+      throw err;
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function warmHlsSourceForFastStream(rawUrl, headers = {}, metaFields = {}, timeoutMs = 6500) {
   const u = String(rawUrl || '').trim();
   if (!u) throw new Error('Empty stream URL');
@@ -2828,6 +2855,34 @@ async function warmHlsSourceForFastStream(rawUrl, headers = {}, metaFields = {},
   const proxyMasterUrl = u.startsWith('/api/')
     ? u
     : `/api/hls-proxy/master.m3u8?url=${encodeURIComponent(u)}${ref ? `&ref=${encodeURIComponent(ref)}` : ''}${hdrsJson ? `&headers=${encodeURIComponent(hdrsJson)}` : ''}${segFlag}`;
+
+  // Zero-bottleneck Cloudflare Edge probe + full edge M3U8 delivery:
+  // Bot-Keep transfers only ~300 bytes JSON (instead of 200KB M3U8 + 1-7MB segment!) and browser plays 100% from CF Edge!
+  if (!u.startsWith('/api/') && canRouteSegViaCfEdge(u)) {
+    const p = await probeHlsViaCfEdge(u, cleanHdrs, ref, timeoutMs);
+    const isHeaderless = /(?:img\d*\.(?:hscow|fcxmb)\.com|vedge\.cursed\.st|free\.finepulfe\.xyz)\//i.test(u);
+    const shortRef = isHeaderless ? '' : compactReferer(ref);
+    const effHdrs = isHeaderless ? '' : hdrsJson;
+    const cfKeyParam = CF_SEGMENT_PROXY_KEY ? `&k=${encodeURIComponent(CF_SEGMENT_PROXY_KEY)}` : '';
+    const cfMasterUrl = `${CF_SEGMENT_PROXY_URL}/master.m3u8?url=${encodeURIComponent(u)}${shortRef ? `&ref=${encodeURIComponent(shortRef)}` : ''}${effHdrs ? `&headers=${encodeURIComponent(effHdrs)}` : ''}${segFlag}${cfKeyParam}`;
+    return {
+      url: cfMasterUrl,
+      fallbackUrl: proxyMasterUrl,
+      inlineM3u8Text: undefined,
+      isHls: true,
+      proxyAllSegments,
+      quality: metaFields.quality || 'Auto (4K/1080p)',
+      language: metaFields.language || 'Original',
+      label: metaFields.label || metaFields.language || 'Original',
+      _edgeProbed: true,
+      _rewrittenM3u8: '',
+      _hasMasterAudioRenditions: Boolean(p.hasMasterAudio),
+      _masterHasHi: Boolean(p.masterHasHi),
+      _masterHasEn: Boolean(p.masterHasEn),
+      _detectedAudioTracks: Array.isArray(p.audioTracks) ? p.audioTracks : [],
+      _seg0Bytes: Number(p.seg0Bytes || 0)
+    };
+  }
 
   const cacheKey = makeManifestCacheKeyFromProxyUrl(proxyMasterUrl);
   let rewrittenMaster = '';
@@ -2932,12 +2987,13 @@ function addAudioPidToRewrittenM3u8(m3u8Text, audioPid) {
 
 function stripInternalSourceMeta(src) {
   if (!src || typeof src !== 'object') return src;
-  const { _rewrittenM3u8, _hasMasterAudioRenditions, _detectedAudioTracks, _seg0Bytes, ...clean } = src;
+  const { _edgeProbed, _rewrittenM3u8, _hasMasterAudioRenditions, _masterHasHi, _masterHasEn, _detectedAudioTracks, _seg0Bytes, ...clean } = src;
   return clean;
 }
 
 function expandMuxedAudioSources(warmedSrc, origLang = '') {
   if (!warmedSrc || typeof warmedSrc !== 'object') return [];
+  const isEdgeProbed = Boolean(warmedSrc._edgeProbed);
   const fullM3u8 = String(warmedSrc._rewrittenM3u8 || warmedSrc.inlineM3u8Text || '');
   const tracks = Array.isArray(warmedSrc._detectedAudioTracks) ? warmedSrc._detectedAudioTracks : [];
   const hasMasterAudio = Boolean(warmedSrc._hasMasterAudioRenditions);
@@ -2945,15 +3001,15 @@ function expandMuxedAudioSources(warmedSrc, origLang = '') {
   const baseSrc = stripInternalSourceMeta(warmedSrc);
   if (seg0Bytes > 0) baseSrc.seg0Bytes = seg0Bytes;
 
-  if (!baseSrc.isHls || !fullM3u8) {
+  if (!baseSrc.isHls || (!fullM3u8 && !isEdgeProbed)) {
     return [baseSrc];
   }
 
   // Trust explicit #EXT-X-MEDIA:TYPE=AUDIO declarations over potentially stale Turso labels
   // (e.g. bingr/free.finepulfe.xyz streams tagged 'Hindi' that actually contain only English + French!)
   if (hasMasterAudio) {
-    const masterHasHi = /TYPE=AUDIO[^\n]*(?:LANGUAGE="hi"|LANGUAGE="hin"|NAME="[^"]*hindi)/i.test(fullM3u8);
-    const masterHasEn = /TYPE=AUDIO[^\n]*(?:LANGUAGE="en"|LANGUAGE="eng"|NAME="[^"]*english)/i.test(fullM3u8);
+    const masterHasHi = Boolean(warmedSrc._masterHasHi) || /TYPE=AUDIO[^\n]*(?:LANGUAGE="hi"|LANGUAGE="hin"|NAME="[^"]*hindi)/i.test(fullM3u8);
+    const masterHasEn = Boolean(warmedSrc._masterHasEn) || /TYPE=AUDIO[^\n]*(?:LANGUAGE="en"|LANGUAGE="eng"|NAME="[^"]*english)/i.test(fullM3u8);
     if (masterHasHi) {
       baseSrc.language = 'Hindi';
       baseSrc.label = masterHasEn ? 'Hindi • English' : 'Hindi';
@@ -2967,6 +3023,8 @@ function expandMuxedAudioSources(warmedSrc, origLang = '') {
   // Multi-PID muxed MPEG-TS stream (e.g. Castle / VidRock img1.fcxmb.com / img1.hscow.com):
   // Split into clean single-PID Hindi, English, and Original (for non-EN/HI titles) streams!
   const hasProxiedTsLines =
+    isEdgeProbed ||
+    isCfEdgeSegmentUrl(baseSrc.url) ||
     /\/api\/hls-proxy\/(?:seg|playlist\.m3u8)\?/i.test(fullM3u8) ||
     (CF_SEGMENT_PROXY_URL && fullM3u8.includes(`${CF_SEGMENT_PROXY_URL}/seg?`));
   if (tracks.length >= 2 && hasProxiedTsLines) {
@@ -2974,16 +3032,17 @@ function expandMuxedAudioSources(warmedSrc, origLang = '') {
     if (picks.length > 0) {
       return picks.map((pick) => {
         const variantUrl = addAudioPidToProxyUrl(baseSrc.url, pick.pid);
-        const variantM3u8 = addAudioPidToRewrittenM3u8(fullM3u8, pick.pid);
-        const vCacheKey = makeManifestCacheKeyFromProxyUrl(variantUrl);
+        const variantFallbackUrl = addAudioPidToProxyUrl(baseSrc.fallbackUrl || baseSrc.url, pick.pid);
+        const variantM3u8 = fullM3u8 ? addAudioPidToRewrittenM3u8(fullM3u8, pick.pid) : '';
+        const vCacheKey = variantM3u8 ? makeManifestCacheKeyFromProxyUrl(variantUrl) : '';
         if (vCacheKey && variantM3u8) {
           putHlsManifestCache(vCacheKey, Buffer.from(variantM3u8, 'utf8'));
         }
         return {
           ...baseSrc,
           url: variantUrl,
-          fallbackUrl: variantUrl,
-          inlineM3u8Text: variantM3u8.length <= 350000 ? variantM3u8 : undefined,
+          fallbackUrl: variantFallbackUrl,
+          inlineM3u8Text: (variantM3u8 && variantM3u8.length <= 350000) ? variantM3u8 : undefined,
           language: pick.language,
           label: pick.label,
           audioPid: pick.pid
@@ -3168,7 +3227,7 @@ function extractCanonicalUpstreamStreamKey(rawUrl) {
   try {
     const parsed = new URL(target, 'http://localhost');
     const innerUrl = parsed.searchParams.get('url') || parsed.searchParams.get('v720') || parsed.searchParams.get('v480');
-    if ((parsed.pathname.startsWith('/api/hls-proxy') || parsed.pathname.startsWith('/api/media-proxy')) && innerUrl) {
+    if ((parsed.pathname.startsWith('/api/hls-proxy') || parsed.pathname.startsWith('/api/media-proxy') || isCfEdgeSegmentUrl(target)) && innerUrl) {
       target = innerUrl;
     }
     const u = new URL(target);
@@ -3380,8 +3439,8 @@ async function resolveFastProviderOnServerInner(provider, mediaType, tmdbId, s, 
       proxyAllSegments: true
     }, 6500);
     const masterTxt = String(warmed._rewrittenM3u8 || warmed.inlineM3u8Text || '');
-    const masterHasHi = /TYPE=AUDIO[^\n]*(?:LANGUAGE="hi"|NAME="[^"]*hindi)/i.test(masterTxt);
-    const masterHasEn = /TYPE=AUDIO[^\n]*(?:LANGUAGE="en"|NAME="[^"]*english)/i.test(masterTxt);
+    const masterHasHi = Boolean(warmed._masterHasHi) || /TYPE=AUDIO[^\n]*(?:LANGUAGE="hi"|NAME="[^"]*hindi)/i.test(masterTxt);
+    const masterHasEn = Boolean(warmed._masterHasEn) || /TYPE=AUDIO[^\n]*(?:LANGUAGE="en"|NAME="[^"]*english)/i.test(masterTxt);
     const hasHindi = Boolean(data.hasHindi || masterHasHi || origLang === 'hi');
     const hasEnglish = Boolean(data.hasEnglish || masterHasEn || origLang === 'en');
     const cleanWarmed = stripInternalSourceMeta(warmed);
@@ -3481,19 +3540,27 @@ async function resolveFastProviderOnServerInner(provider, mediaType, tmdbId, s, 
           const isHeaderless = /img\d*\.(?:hscow|fcxmb)\.com\//i.test(st.url) && /img\d*\.(?:hscow|fcxmb)\.com\//i.test(st.altUrl480);
           const cleanHdrs = isHeaderless ? {} : sanitizeServerHeaders(st.headers || {});
           const hdrsJson = Object.keys(cleanHdrs).length ? JSON.stringify(cleanHdrs) : '';
-          const synthUrl = `/api/hls-proxy/synth-master.m3u8?v480=${encodeURIComponent(st.altUrl480)}&v720=${encodeURIComponent(st.url)}${prefer480 ? '&prefer480=1' : ''}${hdrsJson ? `&headers=${encodeURIComponent(hdrsJson)}` : ''}&segs=1`;
-          const synthM3u8 = buildSynthMultiQualMasterM3u8({
-            v480: st.altUrl480,
-            v720: st.url,
-            headersJson: hdrsJson,
-            proxySegs: true,
-            audioPid: 0,
-            prefer480
-          });
+          const synthQs = `v480=${encodeURIComponent(st.altUrl480)}&v720=${encodeURIComponent(st.url)}${prefer480 ? '&prefer480=1' : ''}${hdrsJson ? `&headers=${encodeURIComponent(hdrsJson)}` : ''}&segs=1`;
+          const localSynthUrl = `/api/hls-proxy/synth-master.m3u8?${synthQs}`;
+          const useCfEdgeSynth = Boolean(CF_SEGMENT_PROXY_URL && canRouteSegViaCfEdge(st.url) && canRouteSegViaCfEdge(st.altUrl480));
+          const cfKeyParam = CF_SEGMENT_PROXY_KEY ? `&k=${encodeURIComponent(CF_SEGMENT_PROXY_KEY)}` : '';
+          const synthUrl = useCfEdgeSynth
+            ? `${CF_SEGMENT_PROXY_URL}/synth-master.m3u8?${synthQs}${cfKeyParam}`
+            : localSynthUrl;
+          const synthM3u8 = useCfEdgeSynth
+            ? ''
+            : buildSynthMultiQualMasterM3u8({
+                v480: st.altUrl480,
+                v720: st.url,
+                headersJson: hdrsJson,
+                proxySegs: true,
+                audioPid: 0,
+                prefer480
+              });
           const primaryW = prefer480 ? w480 : w720;
           const tracks = (primaryW._detectedAudioTracks?.length ? primaryW._detectedAudioTracks : (w720._detectedAudioTracks || w480._detectedAudioTracks || []));
-          // Pre-seed child manifest cache with detected Hindi/English PIDs so first playlist request is a 0ms RAM HIT!
-          if (tracks.length >= 2 && primaryW._rewrittenM3u8) {
+          // Pre-seed child manifest cache with detected Hindi/English PIDs when serving via local origin proxy
+          if (!useCfEdgeSynth && tracks.length >= 2 && primaryW._rewrittenM3u8) {
             const primaryRawUrl = prefer480 ? st.altUrl480 : st.url;
             const picks = selectPreferredMuxedAudioTracks(tracks, origLang);
             for (const pk of picks) {
@@ -3506,13 +3573,14 @@ async function resolveFastProviderOnServerInner(provider, mediaType, tmdbId, s, 
           }
           return {
             url: synthUrl,
-            fallbackUrl: synthUrl,
-            inlineM3u8Text: synthM3u8,
+            fallbackUrl: localSynthUrl,
+            inlineM3u8Text: synthM3u8 || undefined,
             isHls: true,
             proxyAllSegments: true,
             quality: prefer480 ? '720p/480p' : '720p HD',
             language: baseMeta.language,
             label: baseMeta.label,
+            _edgeProbed: useCfEdgeSynth,
             _rewrittenM3u8: synthM3u8,
             _hasMasterAudioRenditions: false,
             _detectedAudioTracks: tracks,
@@ -3738,7 +3806,7 @@ async function resolveFastProviderOnServerInner(provider, mediaType, tmdbId, s, 
 
 function rewarmCachedBundleInBackground(bundle) {
   const firstSrc = bundle?.sources?.[0];
-  if (!firstSrc?.isHls || !firstSrc.url) return;
+  if (!firstSrc?.isHls || !firstSrc.url || isCfEdgeSegmentUrl(firstSrc.url)) return;
   try {
     const u = new URL(firstSrc.url, 'http://localhost');
     const isSynth = /\/synth-master\.m3u8$/i.test(u.pathname);

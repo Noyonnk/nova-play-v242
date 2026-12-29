@@ -1,6 +1,7 @@
-// NOVA PLAY High-Speed Edge HLS Segment Proxy (Cloudflare Workers Free Tier)
-// - Zero-copy streaming for normal segments (<0.3ms CPU, 50-100+ MB/s from Dhaka/Global Edge!)
-// - Ultra-fast Uint8Array MPEG-TS single-audio-PID filtering for Castle/VidRock Hindi & English (&apid=257/258)
+// NOVA PLAY High-Speed Edge HLS Proxy v2 (Cloudflare Workers Free Tier)
+// - /probe: Ultra-fast edge manifest + 64KB Range segment & MPEG-TS PMT Hindi/English PID detector (~300B JSON -> zero server bottleneck!)
+// - /master.m3u8, /playlist.m3u8, /synth-master.m3u8: Full edge M3U8 rewriting (zero M3U8 bytes through origin server!)
+// - /seg, /init.mp4, /key.bin: Zero-copy streaming segments + Uint8Array MPEG-TS single-audio-PID filtering (&apid=257/258)
 // - Automatic magic-byte Content-Type correction for iPhone/iPad Safari AVPlayer (.jpg/.png/.css -> video/mp2t)
 // - Protected by env.PROXY_KEY (&k=...) so third parties cannot abuse your 100k/day free quota
 
@@ -12,6 +13,7 @@ const RESTRICTED_HDRS = new Set([
 ]);
 
 const TS_AUDIO_TYPES = new Set([0x03, 0x04, 0x0f, 0x11, 0x81, 0x87]);
+const HEADERLESS_CDN_RE = /(?:img\d*\.(?:hscow|fcxmb)\.com|vedge\.cursed\.st|free\.finepulfe\.xyz)\//i;
 
 const MPEG2_CRC32_TABLE = (() => {
   const tbl = new Uint32Array(256);
@@ -43,7 +45,10 @@ function findTsStart(bytes) {
   return -1;
 }
 
-function inspectTsPmt(bytes) {
+export function inspectTsPmtDetailed(rawBytes) {
+  const startOff = findTsStart(rawBytes);
+  if (startOff < 0) return { pmtPid: -1, audioPids: [], audioTracks: [] };
+  const bytes = startOff > 0 ? rawBytes.subarray(startOff) : rawBytes;
   let pmtPid = -1;
   const limitPat = Math.min(bytes.length - 188, 188 * 48);
   for (let off = 0; off <= limitPat; off += 188) {
@@ -67,7 +72,7 @@ function inspectTsPmt(bytes) {
     }
     if (pmtPid > 0) break;
   }
-  if (pmtPid <= 0) return { pmtPid: -1, audioPids: [] };
+  if (pmtPid <= 0) return { pmtPid: -1, audioPids: [], audioTracks: [] };
 
   const limitPmt = Math.min(bytes.length - 188, 188 * 64);
   for (let off = 0; off <= limitPmt; off += 188) {
@@ -86,17 +91,35 @@ function inspectTsPmt(bytes) {
     let p = pos + 12 + progInfoLen;
     const end = Math.min(off + 188, pos + 3 + secLen - 4);
     const audioPids = [];
+    const audioTracks = [];
     while (p + 5 <= end) {
       const stype = bytes[p];
       const epid = ((bytes[p + 1] & 0x1f) << 8) | bytes[p + 2];
       const esInfoLen = ((bytes[p + 3] & 0x0f) << 8) | bytes[p + 4];
       if (p + 5 + esInfoLen > end) break;
-      if (TS_AUDIO_TYPES.has(stype)) audioPids.push(epid);
+      if (TS_AUDIO_TYPES.has(stype)) {
+        audioPids.push(epid);
+        let lang = '';
+        const dStart = p + 5;
+        const dEnd = dStart + esInfoLen;
+        for (let d = dStart; d + 2 <= dEnd; ) {
+          const tag = bytes[d];
+          const dlen = bytes[d + 1];
+          if (tag === 0x0a && dlen >= 3 && d + 5 <= dEnd) {
+            lang = String.fromCharCode(bytes[d + 2], bytes[d + 3], bytes[d + 4])
+              .toLowerCase()
+              .replace(/[^a-z]/g, '');
+          }
+          d += 2 + dlen;
+        }
+        const isAacOrMp3 = stype === 0x0f || stype === 0x11 || stype === 0x03 || stype === 0x04;
+        audioTracks.push({ pid: epid, streamType: stype, lang, isAacOrMp3 });
+      }
       p += 5 + esInfoLen;
     }
-    return { pmtPid, audioPids };
+    return { pmtPid, audioPids, audioTracks };
   }
-  return { pmtPid, audioPids: [] };
+  return { pmtPid, audioPids: [], audioTracks: [] };
 }
 
 function rewritePmtPacket(origPkt, dropMask) {
@@ -161,7 +184,7 @@ export function filterMpegTsFull(rawBytes, keepAudioPid) {
   const startOff = findTsStart(rawBytes);
   if (startOff < 0) return rawBytes;
   const ts = startOff > 0 ? rawBytes.subarray(startOff) : rawBytes;
-  const { pmtPid, audioPids } = inspectTsPmt(ts);
+  const { pmtPid, audioPids } = inspectTsPmtDetailed(ts);
   if (pmtPid <= 0 || audioPids.length < 2 || !audioPids.includes(keepAudioPid)) return rawBytes;
 
   const dropMask = new Uint8Array(8192);
@@ -244,7 +267,7 @@ function createTsAudioFilterTransform(keepAudioPid) {
         headerChunks = [];
         const startOff = findTsStart(combined);
         const aligned = startOff > 0 ? combined.subarray(startOff) : combined;
-        const info = startOff >= 0 ? inspectTsPmt(aligned) : { pmtPid: -1, audioPids: [] };
+        const info = startOff >= 0 ? inspectTsPmtDetailed(aligned) : { pmtPid: -1, audioPids: [] };
         initialized = true;
         if (info.pmtPid > 0 && info.audioPids.length >= 2 && info.audioPids.includes(keepAudioPid)) {
           pmtPid = info.pmtPid;
@@ -270,6 +293,26 @@ function createTsAudioFilterTransform(keepAudioPid) {
       }
     }
   });
+}
+
+function isPlayableSegmentBytes(bytes, isAesEncrypted = false) {
+  if (!bytes || bytes.length < 16) return false;
+  if (isAesEncrypted) {
+    // Reject obvious HTML/JSON error pages even when AES-128 encrypted
+    const headTxt = String.fromCharCode(...bytes.subarray(0, Math.min(32, bytes.length))).trimStart().toLowerCase();
+    if (/^(?:<!doctype|<html|<head|<body|\{"error"|\{"status"|error\b)/i.test(headTxt)) return false;
+    return bytes.length >= 32;
+  }
+  if (findTsStart(bytes) >= 0) return true;
+  if (bytes.length >= 12) {
+    const b4 = String.fromCharCode(bytes[4], bytes[5], bytes[6], bytes[7]);
+    if (b4 === 'ftyp' || b4 === 'styp' || b4 === 'moof' || b4 === 'moov' || b4 === 'sidx') return true;
+  }
+  if ((bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) || (bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0)) {
+    return true;
+  }
+  // WebVTT / PNG-disguised TS handled by findTsStart (already scans up to 512 bytes)
+  return false;
 }
 
 function sniffContentType(head, upstreamCt, targetUrl, pathname) {
@@ -308,6 +351,511 @@ function corsHeaders(extra = {}) {
   };
 }
 
+function buildUpstreamHeaders(refUrl, headersJson, rangeHdr = '') {
+  const upHdrs = new Headers();
+  upHdrs.set('User-Agent', DEFAULT_UA);
+  let effRef = String(refUrl || '').trim();
+  if (headersJson) {
+    try {
+      const parsed = JSON.parse(headersJson);
+      if (parsed && typeof parsed === 'object') {
+        for (const [hk, hv] of Object.entries(parsed)) {
+          const kLow = String(hk || '').trim().toLowerCase();
+          const vStr = String(hv || '').trim();
+          if (!kLow || !vStr || RESTRICTED_HDRS.has(kLow)) continue;
+          if (kLow === 'referer' && !effRef) effRef = vStr;
+          upHdrs.set(hk.trim(), vStr);
+        }
+      }
+    } catch {}
+  }
+  if (effRef) {
+    upHdrs.set('Referer', effRef);
+    if (!upHdrs.has('Origin')) {
+      try { upHdrs.set('Origin', new URL(effRef).origin); } catch {}
+    }
+  }
+  if (rangeHdr) upHdrs.set('Range', rangeHdr);
+  return { upHdrs, effRef };
+}
+
+function compactReferer(refererUrl) {
+  const raw = String(refererUrl || '').trim();
+  if (!raw) return '';
+  try {
+    return `${new URL(raw).origin}/`;
+  } catch {
+    return raw.length > 120 ? raw.slice(0, 120) : raw;
+  }
+}
+
+function resolveAbsUrl(baseUrl, maybeRel) {
+  try {
+    return new URL(maybeRel, baseUrl).href;
+  } catch {
+    return '';
+  }
+}
+
+function setHlsBoolAttr(line, attrName, valBool) {
+  const valStr = valBool ? 'YES' : 'NO';
+  const re = new RegExp(`(${attrName}=)(?:YES|NO)`, 'i');
+  if (re.test(line)) return line.replace(re, `$1${valStr}`);
+  return `${line},${attrName}=${valStr}`;
+}
+
+function cleanAudioMediaTracks(rawLines) {
+  const groups = new Map();
+  const audioIdxSet = new Set();
+  for (let i = 0; i < rawLines.length; i++) {
+    const t = rawLines[i].trim();
+    if (!/^#EXT-X-MEDIA:/i.test(t) || !/TYPE=AUDIO/i.test(t)) continue;
+    const gm = t.match(/GROUP-ID="([^"]+)"/i);
+    const groupId = gm ? gm[1] : '__default__';
+    const lm = t.match(/LANGUAGE="([^"]*)"/i);
+    const nm = t.match(/NAME="([^"]*)"/i);
+    const chm = t.match(/CHANNELS="([^"]*)"/i);
+    const langLow = String(lm?.[1] || '').toLowerCase();
+    const nameLow = String(nm?.[1] || '').toLowerCase();
+    const chStr = String(chm?.[1] || '');
+    const isHi = /^hi\b|^hin\b|hindi/i.test(langLow) || /\bhindi\b/i.test(nameLow);
+    const isEn = /^en\b|^eng\b|english/i.test(langLow) || /\benglish\b/i.test(nameLow);
+    const langBucket = isHi ? 'hi' : (isEn ? 'en' : (langLow || nameLow || `trk_${i}`));
+    const isSurround = /^(?:6|8)\b/.test(chStr) || /5\.1|7\.1|atmos|surround|eac3|ac3/i.test(nameLow);
+    const isAd = /\b(?:ad|audio\s*description|descriptive)\b/i.test(nameLow) || /public\.accessibility\.describes-video/i.test(t);
+    audioIdxSet.add(i);
+    if (!groups.has(groupId)) groups.set(groupId, []);
+    groups.get(groupId).push({ idx: i, line: rawLines[i], langBucket, isSurround, isAd });
+  }
+  if (!groups.size) return rawLines;
+
+  const replacementByFirstIdx = new Map();
+  for (const entries of groups.values()) {
+    const hasHiOrEn = entries.some(e => e.langBucket === 'hi' || e.langBucket === 'en');
+    const filtered = (entries.length > 4 && hasHiOrEn)
+      ? entries.filter(e => e.langBucket === 'hi' || e.langBucket === 'en')
+      : entries;
+
+    const bestByBucket = new Map();
+    for (const e of filtered) {
+      const score = (e.isSurround ? 10 : 0) + (e.isAd ? 5 : 0);
+      const prev = bestByBucket.get(e.langBucket);
+      if (!prev || score < prev.score) bestByBucket.set(e.langBucket, { ...e, score });
+    }
+    const chosen = Array.from(bestByBucket.values());
+    const hasHi = bestByBucket.has('hi');
+    const hasEn = bestByBucket.has('en');
+    chosen.sort((a, b) => {
+      const rank = (x) => (x.langBucket === 'hi' ? 0 : x.langBucket === 'en' ? 1 : 2);
+      return rank(a) - rank(b);
+    });
+    const formatted = chosen.map((e, idx) => {
+      const makeDefault = hasHi ? e.langBucket === 'hi' : (hasEn ? e.langBucket === 'en' : idx === 0);
+      let out = setHlsBoolAttr(e.line, 'DEFAULT', makeDefault);
+      out = setHlsBoolAttr(out, 'AUTOSELECT', true);
+      return out;
+    });
+    replacementByFirstIdx.set(entries[0].idx, formatted);
+  }
+
+  const result = [];
+  for (let i = 0; i < rawLines.length; i++) {
+    if (!audioIdxSet.has(i)) {
+      result.push(rawLines[i]);
+      continue;
+    }
+    if (replacementByFirstIdx.has(i)) result.push(...replacementByFirstIdx.get(i));
+  }
+  return result;
+}
+
+function optimizeMasterStartupVariantOrder(lines) {
+  if (!Array.isArray(lines) || lines.length < 4) return lines;
+  const variants = [];
+  const otherPrefix = [];
+  const otherSuffix = [];
+  let seenAnyVariant = false;
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (/^#EXT-X-STREAM-INF:/i.test(t)) {
+      let uriIdx = i + 1;
+      while (uriIdx < lines.length && (!lines[uriIdx].trim() || lines[uriIdx].trim().startsWith('#'))) uriIdx++;
+      if (uriIdx < lines.length) {
+        seenAnyVariant = true;
+        const bwM = t.match(/BANDWIDTH=(\d+)/i);
+        variants.push({ bw: bwM ? Number(bwM[1]) : 99999999, block: lines.slice(i, uriIdx + 1) });
+        i = uriIdx;
+        continue;
+      }
+    }
+    if (!seenAnyVariant) otherPrefix.push(lines[i]);
+    else otherSuffix.push(lines[i]);
+  }
+  if (variants.length >= 2 && variants[0].bw >= 2500000) {
+    const sorted = [...variants].sort((a, b) => a.bw - b.bw);
+    if (sorted[0].bw < 1800000 && sorted[0] !== variants[0]) {
+      return [...otherPrefix, ...sorted.flatMap(v => v.block), ...otherSuffix];
+    }
+  }
+  return lines;
+}
+
+function normalizeStdHeight(w, h) {
+  if (w >= 3400 || h >= 1800) return 2160;
+  if (w >= 2300 || h >= 1300) return 1440;
+  if (w >= 1700 || h >= 950) return 1080;
+  if (w >= 1150 || h >= 620) return 720;
+  if (w >= 760 || h >= 440) return 480;
+  if (w >= 580 || h >= 320) return 360;
+  return h || 0;
+}
+
+function filterMasterM3u8ByQuality(m3u8Text, qualityFilter) {
+  const qStr = String(qualityFilter || '').trim().toLowerCase();
+  if (!qStr || qStr === 'auto' || qStr === '-1') return m3u8Text;
+  const lines = String(m3u8Text || '').split(/\r?\n/);
+  const headerAndMedia = [];
+  const variants = [];
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (/^#EXT-X-STREAM-INF:/i.test(t)) {
+      let uriIdx = i + 1;
+      while (uriIdx < lines.length && (!lines[uriIdx].trim() || lines[uriIdx].trim().startsWith('#'))) uriIdx++;
+      if (uriIdx < lines.length) {
+        const resM = t.match(/RESOLUTION=(\d+)x(\d+)/i);
+        const bwM = t.match(/BANDWIDTH=(\d+)/i);
+        const w = resM ? Number(resM[1]) : 0;
+        const h = resM ? Number(resM[2]) : 0;
+        variants.push({
+          idx: variants.length,
+          stdHeight: normalizeStdHeight(w, h),
+          bw: bwM ? Number(bwM[1]) : 0,
+          infLine: lines[i],
+          uriLine: lines[uriIdx]
+        });
+        i = uriIdx;
+        continue;
+      }
+    }
+    headerAndMedia.push(lines[i]);
+  }
+  if (variants.length <= 1) return m3u8Text;
+
+  let picked = null;
+  if (qStr.startsWith('idx:')) {
+    const targetIdx = Number(qStr.slice(4));
+    picked = variants.find(v => v.idx === targetIdx) || null;
+  } else {
+    const targetH = parseInt(qStr.replace(/[^0-9]/g, ''), 10) || 0;
+    if (targetH > 0) {
+      picked = variants
+        .slice()
+        .sort((a, b) => Math.abs(a.stdHeight - targetH) - Math.abs(b.stdHeight - targetH) || b.bw - a.bw)[0];
+    }
+  }
+  if (!picked) return m3u8Text;
+  const cleanHeader = headerAndMedia.filter((l, idx, arr) => !(l === '' && arr[idx - 1] === ''));
+  return [...cleanHeader, picked.infLine, picked.uriLine, ''].join('\n');
+}
+
+function rewriteM3u8OnEdge(m3u8Text, baseUrl, refererUrl, headersJson, proxyAllSegments, audioPid, workerOrigin, keyParam) {
+  const shortRef = compactReferer(refererUrl);
+  const refParam = shortRef ? `&ref=${encodeURIComponent(shortRef)}` : '';
+  const hdrParam = headersJson ? `&headers=${encodeURIComponent(headersJson)}` : '';
+  const segFlag = proxyAllSegments ? '&segs=1' : '';
+  const apidParam = audioPid > 0 ? `&apid=${audioPid}` : '';
+  const cleanText = String(m3u8Text || '').replace(/^\uFEFF/, '');
+  const rawLines = cleanText.split(/\r?\n/);
+  const lines = optimizeMasterStartupVariantOrder(cleanAudioMediaTracks(rawLines));
+  const outLines = [];
+  let prevWasStreamInf = false;
+  let prevWasExtInf = false;
+
+  for (const line of lines) {
+    const trim = line.trim();
+    if (!trim) {
+      outLines.push('');
+      continue;
+    }
+    if (trim.startsWith('#')) {
+      if (/^#EXT-X-STREAM-INF:/i.test(trim)) prevWasStreamInf = true;
+      else if (/^#EXTINF:/i.test(trim)) prevWasExtInf = true;
+
+      const isInitMap = /^#EXT-X-MAP:/i.test(trim);
+      const isKey = /^#EXT-X-KEY:/i.test(trim);
+      const isMediaTag = /^#EXT-X-(?:MEDIA|I-FRAME-STREAM-INF):/i.test(trim);
+      const isSubMedia = /^#EXT-X-MEDIA:/i.test(trim) && /TYPE=SUBTITLES/i.test(trim);
+
+      const rewrittenTag = line.replace(/URI="([^"]+)"/gi, (_m, rawUri) => {
+        const absTarget = resolveAbsUrl(baseUrl, rawUri);
+        if (!absTarget) return `URI="${rawUri}"`;
+        const encTarget = encodeURIComponent(absTarget);
+        const isHeaderless = HEADERLESS_CDN_RE.test(absTarget);
+        const effRef = isHeaderless ? '' : refParam;
+        const effHdr = isHeaderless ? '' : hdrParam;
+        if (isInitMap) return `URI="${workerOrigin}/init.mp4?url=${encTarget}${effRef}${effHdr}${keyParam}"`;
+        if (isKey) return `URI="${workerOrigin}/key.bin?url=${encTarget}${effRef}${effHdr}${keyParam}"`;
+        const suffix = (isMediaTag || /(\.m3u8(\?|&|%3F|$)|\/playlist\/)/i.test(absTarget)) ? '/playlist.m3u8' : '/seg';
+        const tagApid = !isSubMedia ? apidParam : '';
+        return `URI="${workerOrigin}${suffix}?url=${encTarget}${effRef}${effHdr}${segFlag}${tagApid}${keyParam}"`;
+      });
+      outLines.push(rewrittenTag);
+      continue;
+    }
+
+    const absLineUrl = resolveAbsUrl(baseUrl, trim);
+    const isVariantLine = prevWasStreamInf;
+    const isMediaSegLine = prevWasExtInf;
+    prevWasStreamInf = false;
+    prevWasExtInf = false;
+    if (!absLineUrl) {
+      outLines.push(line);
+      continue;
+    }
+
+    const looksLikePlaylist = !isMediaSegLine && (isVariantLine || /(\.m3u8(\?|&|%3F|$)|\/playlist\/)/i.test(absLineUrl));
+    const isDirectVideoTsCdn = audioPid <= 0 && !looksLikePlaylist && /free\.finepulfe\.xyz\//i.test(absLineUrl);
+    const isDirectCorsCdnSeg =
+      isDirectVideoTsCdn ||
+      (!proxyAllSegments && audioPid <= 0 && !looksLikePlaylist && /(vix-content\.net\/|tiktokcdn\.com\/)/i.test(absLineUrl));
+
+    if (isDirectCorsCdnSeg) {
+      outLines.push(absLineUrl);
+    } else {
+      const encUrl = encodeURIComponent(absLineUrl);
+      const suffix = looksLikePlaylist ? '/playlist.m3u8' : '/seg';
+      const isHeaderless = HEADERLESS_CDN_RE.test(absLineUrl);
+      const effRef = isHeaderless ? '' : refParam;
+      const effHdr = isHeaderless ? '' : hdrParam;
+      const extraFlag = looksLikePlaylist ? segFlag : '';
+      outLines.push(`${workerOrigin}${suffix}?url=${encUrl}${effRef}${effHdr}${extraFlag}${apidParam}${keyParam}`);
+    }
+  }
+  return outLines.join('\n');
+}
+
+function parseFirstMediaSegFromRawM3u8(rawM3u8, baseUrl) {
+  const lines = String(rawM3u8 || '').split(/\r?\n/);
+  let initUrl = '';
+  let segUrl = '';
+  let isAesEncrypted = false;
+  let sawExtInf = false;
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (/^#EXT-X-KEY:/i.test(line) && /METHOD=(?:AES-128|SAMPLE-AES)/i.test(line)) {
+      isAesEncrypted = true;
+      continue;
+    }
+    if (!initUrl && /^#EXT-X-MAP:/i.test(line)) {
+      const m = line.match(/URI="([^"]+)"/i);
+      if (m && m[1]) initUrl = resolveAbsUrl(baseUrl, m[1]);
+      continue;
+    }
+    if (/^#EXTINF:/i.test(line)) {
+      sawExtInf = true;
+      continue;
+    }
+    if (sawExtInf && !line.startsWith('#')) {
+      segUrl = resolveAbsUrl(baseUrl, line);
+      break;
+    }
+  }
+  return { probeUrl: segUrl || initUrl, isAesEncrypted };
+}
+
+function pickLowestMasterVariant(rawM3u8, baseUrl) {
+  const lines = String(rawM3u8 || '').split(/\r?\n/);
+  const variants = [];
+  let pendingBw = null;
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (/^#EXT-X-STREAM-INF:/i.test(line)) {
+      const bwM = line.match(/BANDWIDTH=(\d+)/i);
+      pendingBw = bwM ? Number(bwM[1]) : 99999999;
+      continue;
+    }
+    if (pendingBw !== null && !line.startsWith('#')) {
+      const abs = resolveAbsUrl(baseUrl, line);
+      if (abs) variants.push({ bw: pendingBw, url: abs });
+      pendingBw = null;
+    }
+  }
+  variants.sort((a, b) => a.bw - b.bw);
+  return variants[0]?.url || '';
+}
+
+async function readUpToBytes(body, maxBytes) {
+  if (!body) return new Uint8Array(0);
+  const reader = body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (total < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const u8 = value instanceof Uint8Array ? value : new Uint8Array(value);
+      if (!u8.length) continue;
+      if (total + u8.length > maxBytes) {
+        chunks.push(u8.subarray(0, maxBytes - total));
+        total = maxBytes;
+        break;
+      }
+      chunks.push(u8);
+      total += u8.length;
+    }
+  } finally {
+    try { await reader.cancel(); } catch {}
+  }
+  return concatU8(chunks, total);
+}
+
+async function handleProbe(reqUrl, colo) {
+  const targetUrl = String(reqUrl.searchParams.get('url') || '').trim();
+  if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
+    return new Response(JSON.stringify({ ok: false, error: 'Invalid url' }), {
+      status: 400, headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8' })
+    });
+  }
+  let parsed;
+  try { parsed = new URL(targetUrl); } catch {
+    return new Response(JSON.stringify({ ok: false, error: 'Invalid url' }), {
+      status: 400, headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8' })
+    });
+  }
+  if (isBlockedTargetHost(parsed.hostname)) {
+    return new Response(JSON.stringify({ ok: false, error: 'Blocked host' }), {
+      status: 403, headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8' })
+    });
+  }
+
+  const refUrl = String(reqUrl.searchParams.get('ref') || '').trim();
+  const headersJson = String(reqUrl.searchParams.get('headers') || '').trim();
+  const { upHdrs, effRef } = buildUpstreamHeaders(refUrl, headersJson);
+
+  let mResp;
+  try {
+    mResp = await fetch(targetUrl, { method: 'GET', headers: upHdrs, redirect: 'follow' });
+  } catch (err) {
+    return new Response(JSON.stringify({ ok: false, error: `Manifest fetch failed: ${err?.message || String(err)}` }), {
+      status: 502, headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8' })
+    });
+  }
+  if (!mResp.ok) {
+    try { await mResp.body?.cancel(); } catch {}
+    return new Response(JSON.stringify({ ok: false, error: `Manifest HTTP ${mResp.status}` }), {
+      status: 502, headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8' })
+    });
+  }
+  const finalMasterUrl = mResp.url || targetUrl;
+  const rawMaster = (await mResp.text()).replace(/^\uFEFF/, '');
+  if (!rawMaster.includes('#EXTM3U') || !/#EXT-X-STREAM-INF|#EXTINF|#EXT-X-MAP/i.test(rawMaster)) {
+    return new Response(JSON.stringify({ ok: false, error: 'Upstream payload was not a valid M3U8 manifest' }), {
+      status: 502, headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8' })
+    });
+  }
+
+  const isMaster = /#EXT-X-STREAM-INF/i.test(rawMaster);
+  const hasMasterAudio = /^#EXT-X-MEDIA:[^\n]*TYPE=AUDIO/im.test(rawMaster);
+  const masterHasHi = hasMasterAudio && /TYPE=AUDIO[^\n]*(?:LANGUAGE="hi"|LANGUAGE="hin"|NAME="[^"]*hindi)/i.test(rawMaster);
+  const masterHasEn = hasMasterAudio && /TYPE=AUDIO[^\n]*(?:LANGUAGE="en"|LANGUAGE="eng"|NAME="[^"]*english)/i.test(rawMaster);
+
+  let mediaText = rawMaster;
+  let mediaBaseUrl = finalMasterUrl;
+  if (isMaster) {
+    const lowestVarUrl = pickLowestMasterVariant(rawMaster, finalMasterUrl);
+    if (!lowestVarUrl) {
+      return new Response(JSON.stringify({ ok: false, error: 'Master playlist has no variants' }), {
+        status: 502, headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8' })
+      });
+    }
+    const childHdrs = buildUpstreamHeaders(effRef || finalMasterUrl, headersJson).upHdrs;
+    const cResp = await fetch(lowestVarUrl, { method: 'GET', headers: childHdrs, redirect: 'follow' });
+    if (!cResp.ok) {
+      try { await cResp.body?.cancel(); } catch {}
+      return new Response(JSON.stringify({ ok: false, error: `Child playlist HTTP ${cResp.status}` }), {
+        status: 502, headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8' })
+      });
+    }
+    mediaBaseUrl = cResp.url || lowestVarUrl;
+    mediaText = (await cResp.text()).replace(/^\uFEFF/, '');
+    if (!mediaText.includes('#EXTM3U') || !/#EXTINF|#EXT-X-MAP/i.test(mediaText)) {
+      return new Response(JSON.stringify({ ok: false, error: 'Child playlist has no playable segments' }), {
+        status: 502, headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8' })
+      });
+    }
+  }
+
+  const { probeUrl, isAesEncrypted } = parseFirstMediaSegFromRawM3u8(mediaText, mediaBaseUrl);
+  if (!probeUrl) {
+    return new Response(JSON.stringify({ ok: false, error: 'Media playlist has no segment URL' }), {
+      status: 502, headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8' })
+    });
+  }
+
+  const segHdrs = buildUpstreamHeaders(
+    HEADERLESS_CDN_RE.test(probeUrl) ? '' : (effRef || mediaBaseUrl),
+    HEADERLESS_CDN_RE.test(probeUrl) ? '' : headersJson,
+    'bytes=0-65535'
+  ).upHdrs;
+
+  let sResp;
+  try {
+    sResp = await fetch(probeUrl, { method: 'GET', headers: segHdrs, redirect: 'follow' });
+  } catch (err) {
+    return new Response(JSON.stringify({ ok: false, error: `Segment probe failed: ${err?.message || String(err)}` }), {
+      status: 502, headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8' })
+    });
+  }
+  if (!sResp.ok && sResp.status !== 206) {
+    try { await sResp.body?.cancel(); } catch {}
+    return new Response(JSON.stringify({ ok: false, error: `Segment HTTP ${sResp.status}` }), {
+      status: 502, headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8' })
+    });
+  }
+
+  const sample = await readUpToBytes(sResp.body, 65536);
+  if (!isPlayableSegmentBytes(sample, isAesEncrypted)) {
+    return new Response(JSON.stringify({ ok: false, error: `Invalid/decoy segment (${sample.length}B)` }), {
+      status: 502, headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8' })
+    });
+  }
+
+  let seg0Bytes = sample.length;
+  const cr = sResp.headers.get('content-range') || '';
+  const crM = cr.match(/\/(\d+)$/);
+  if (crM) seg0Bytes = Number(crM[1]) || seg0Bytes;
+  else {
+    const cl = parseInt(sResp.headers.get('content-length') || '0', 10) || 0;
+    if (cl > 0) seg0Bytes = cl;
+  }
+
+  const pmtInfo = (isAesEncrypted || hasMasterAudio)
+    ? { pmtPid: -1, audioTracks: [] }
+    : inspectTsPmtDetailed(sample);
+
+  return new Response(JSON.stringify({
+    ok: true,
+    edge: colo,
+    finalUrl: finalMasterUrl,
+    isMaster,
+    hasMasterAudio,
+    masterHasHi,
+    masterHasEn,
+    seg0Bytes,
+    pmtPid: pmtInfo.pmtPid,
+    audioTracks: pmtInfo.audioTracks || []
+  }), {
+    status: 200,
+    headers: corsHeaders({
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Nova-Edge': colo
+    })
+  });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') {
@@ -321,17 +869,53 @@ export default {
     const colo = String(request.cf?.colo || 'EDGE');
 
     if (reqUrl.pathname === '/' || reqUrl.pathname === '/health') {
-      return new Response(JSON.stringify({ ok: true, service: 'nova-hls-edge', edge: colo }), {
+      return new Response(JSON.stringify({ ok: true, service: 'nova-hls-edge', version: 2, edge: colo }), {
         status: 200,
         headers: corsHeaders({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
       });
     }
 
-    if (env?.PROXY_KEY) {
-      const k = reqUrl.searchParams.get('k') || '';
-      if (k !== env.PROXY_KEY) {
-        return new Response('Forbidden', { status: 403, headers: corsHeaders() });
+    const keyVal = reqUrl.searchParams.get('k') || '';
+    if (env?.PROXY_KEY && keyVal !== env.PROXY_KEY) {
+      return new Response('Forbidden', { status: 403, headers: corsHeaders() });
+    }
+    const keyParam = keyVal ? `&k=${encodeURIComponent(keyVal)}` : '';
+
+    // Route 1: Ultra-fast edge manifest + 64KB Range segment & PMT audio PID probe
+    if (reqUrl.pathname === '/probe') {
+      return handleProbe(reqUrl, colo);
+    }
+
+    // Route 2: Stateless synthetic adaptive 480p + 720p Master M3U8 on Edge
+    if (/\/synth-master\.m3u8$/i.test(reqUrl.pathname)) {
+      const v480 = String(reqUrl.searchParams.get('v480') || '').trim();
+      const v720 = String(reqUrl.searchParams.get('v720') || '').trim();
+      const prefer480 = reqUrl.searchParams.get('prefer480') === '1';
+      const headersJson = String(reqUrl.searchParams.get('headers') || '').trim();
+      const audioPid = parseInt(reqUrl.searchParams.get('apid') || '0', 10) || 0;
+      const qualityFilter = String(reqUrl.searchParams.get('q') || '').trim();
+      if ((!v480 || !/^https?:\/\//i.test(v480)) && (!v720 || !/^https?:\/\//i.test(v720))) {
+        return new Response('Invalid synthetic master variants', { status: 400, headers: corsHeaders() });
       }
+      const hdrParam = headersJson ? `&headers=${encodeURIComponent(headersJson)}` : '';
+      const apidParam = audioPid > 0 ? `&apid=${audioPid}` : '';
+      const makeVarUrl = (raw) => `${reqUrl.origin}/playlist.m3u8?url=${encodeURIComponent(raw)}${hdrParam}&segs=1${apidParam}${keyParam}`;
+      const b480 = /^https?:\/\//i.test(v480)
+        ? `#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=854x480,NAME="480p"\n${makeVarUrl(v480)}`
+        : '';
+      const b720 = /^https?:\/\//i.test(v720)
+        ? `#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,NAME="720p"\n${makeVarUrl(v720)}`
+        : '';
+      let m3u8 = ['#EXTM3U', '#EXT-X-VERSION:3', ...(prefer480 ? [b480, b720] : [b720, b480]).filter(Boolean), ''].join('\n');
+      if (qualityFilter) m3u8 = filterMasterM3u8ByQuality(m3u8, qualityFilter);
+      return new Response(request.method === 'HEAD' ? null : m3u8, {
+        status: 200,
+        headers: corsHeaders({
+          'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8',
+          'Cache-Control': 'public, max-age=60',
+          'X-Nova-Edge': colo
+        })
+      });
     }
 
     const targetUrl = String(reqUrl.searchParams.get('url') || '').trim();
@@ -348,37 +932,54 @@ export default {
       return new Response('Blocked host', { status: 403, headers: corsHeaders() });
     }
 
-    let refUrl = String(reqUrl.searchParams.get('ref') || '').trim();
+    const refUrl = String(reqUrl.searchParams.get('ref') || '').trim();
     const headersJson = String(reqUrl.searchParams.get('headers') || '').trim();
     const audioPid = parseInt(reqUrl.searchParams.get('apid') || '0', 10) || 0;
 
-    const upHdrs = new Headers();
-    upHdrs.set('User-Agent', DEFAULT_UA);
-    if (headersJson) {
+    // Route 3: Full Edge M3U8 Master & Media Playlist Rewriter (/master.m3u8, /playlist.m3u8)
+    if (/\/(?:master|playlist)\.m3u8$/i.test(reqUrl.pathname)) {
+      const proxyAllSegs = reqUrl.searchParams.get('segs') === '1';
+      const qualityFilter = String(reqUrl.searchParams.get('q') || '').trim();
+      const { upHdrs, effRef } = buildUpstreamHeaders(refUrl, headersJson);
+      let upResp;
       try {
-        const parsed = JSON.parse(headersJson);
-        if (parsed && typeof parsed === 'object') {
-          for (const [hk, hv] of Object.entries(parsed)) {
-            const kLow = String(hk || '').trim().toLowerCase();
-            const vStr = String(hv || '').trim();
-            if (!kLow || !vStr || RESTRICTED_HDRS.has(kLow)) continue;
-            if (kLow === 'referer' && !refUrl) refUrl = vStr;
-            upHdrs.set(hk.trim(), vStr);
-          }
-        }
-      } catch {}
-    }
-    if (refUrl) {
-      upHdrs.set('Referer', refUrl);
-      if (!upHdrs.has('Origin')) {
-        try { upHdrs.set('Origin', new URL(refUrl).origin); } catch {}
+        upResp = await fetch(targetUrl, { method: 'GET', headers: upHdrs, redirect: 'follow' });
+      } catch (err) {
+        return new Response(`Playlist fetch failed: ${err?.message || String(err)}`, { status: 502, headers: corsHeaders() });
       }
+      if (!upResp.ok) {
+        try { await upResp.body?.cancel(); } catch {}
+        return new Response(`Upstream HTTP ${upResp.status}`, { status: upResp.status === 404 ? 404 : 502, headers: corsHeaders() });
+      }
+      const rawText = await upResp.text();
+      if (!rawText.includes('#EXTM3U')) {
+        return new Response('Invalid upstream M3U8', { status: 502, headers: corsHeaders() });
+      }
+      let rewritten = rewriteM3u8OnEdge(
+        rawText,
+        upResp.url || targetUrl,
+        effRef || upResp.url || targetUrl,
+        headersJson,
+        proxyAllSegs,
+        audioPid,
+        reqUrl.origin,
+        keyParam
+      );
+      if (qualityFilter) rewritten = filterMasterM3u8ByQuality(rewritten, qualityFilter);
+      return new Response(request.method === 'HEAD' ? null : rewritten, {
+        status: 200,
+        headers: corsHeaders({
+          'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8',
+          'Cache-Control': 'public, max-age=120',
+          'X-Nova-Edge': colo,
+          ...(audioPid > 0 ? { 'X-Nova-Audio-Pid': String(audioPid) } : {})
+        })
+      });
     }
 
+    // Route 4: High-Speed Video Segments (/seg, /init.mp4, /key.bin)
     const rangeHdr = request.headers.get('Range') || '';
-    if (rangeHdr && !(audioPid > 0)) {
-      upHdrs.set('Range', rangeHdr);
-    }
+    const { upHdrs } = buildUpstreamHeaders(refUrl, headersJson, (rangeHdr && !(audioPid > 0)) ? rangeHdr : '');
 
     let upResp;
     try {
