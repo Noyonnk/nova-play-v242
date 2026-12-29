@@ -474,49 +474,67 @@
       100% { transform: translateX(260%); }
     }
     @keyframes novaNodeSlideIn {
-      0% { opacity: 0; transform: translateY(12px) scale(0.95); filter: blur(3px); }
-      100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+      0% { opacity: 0; transform: translateY(7px) scale(0.97); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
     }
     @keyframes novaNodeFailShake {
       0%, 100% { transform: translateX(0); }
-      20% { transform: translateX(-5px); }
-      45% { transform: translateX(5px); }
-      70% { transform: translateX(-3px); }
+      25% { transform: translateX(-3px); }
+      55% { transform: translateX(3px); }
+      80% { transform: translateX(-2px); }
     }
     @keyframes novaNodeMatchPop {
-      0% { transform: scale(0.94); }
-      55% { transform: scale(1.035); }
+      0% { transform: scale(0.96); }
+      55% { transform: scale(1.025); }
       100% { transform: scale(1); }
     }
-    .nova-radar-outer { animation: novaRadarSpin 1.15s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
-    .nova-radar-inner { animation: novaRadarSpinRev 1.65s linear infinite; }
-    .nova-sonar-ring { animation: novaSonarPulse 1.5s ease-out infinite; }
-    .nova-scan-beam { animation: novaScanBeam 1.25s ease-in-out infinite; }
-    .nova-node-enter { animation: novaNodeSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-    .nova-node-fail { animation: novaNodeFailShake 0.28s ease-in-out; }
-    .nova-node-match { animation: novaNodeMatchPop 0.36s cubic-bezier(0.22, 1, 0.36, 1); }
+    .nova-radar-outer { animation: novaRadarSpin 1.05s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+    .nova-radar-inner { animation: novaRadarSpinRev 1.6s linear infinite; }
+    .nova-sonar-ring { animation: novaSonarPulse 1.6s ease-out infinite; }
+    .nova-scan-beam { animation: novaScanBeam 1.2s ease-in-out infinite; }
+    .nova-node-enter { animation: novaNodeSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .nova-node-fail { animation: novaNodeFailShake 0.24s ease-in-out; }
+    .nova-node-match { animation: novaNodeMatchPop 0.34s cubic-bezier(0.22, 1, 0.36, 1); }
     #novaServerScannerCard {
-      background: radial-gradient(circle at 50% 0%, rgba(229, 9, 20, 0.16), rgba(11, 12, 16, 0.92) 62%);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 0 20px 52px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(160deg, rgba(22, 22, 28, 0.90) 0%, rgba(10, 10, 14, 0.95) 100%);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.88), 0 0 34px rgba(229, 9, 20, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      transition: border-color 0.28s ease, box-shadow 0.28s ease, background 0.28s ease;
+    }
+    #novaServerScannerCard::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 12%;
+      right: 12%;
+      height: 1.5px;
+      background: linear-gradient(90deg, transparent 0%, rgba(229, 9, 20, 0.78) 35%, rgba(255, 255, 255, 0.55) 50%, rgba(229, 9, 20, 0.78) 65%, transparent 100%);
+      pointer-events: none;
+      transition: background 0.28s ease;
     }
     #novaServerScannerCard.is-matched {
-      background: radial-gradient(circle at 50% 0%, rgba(34, 197, 94, 0.22), rgba(10, 14, 12, 0.92) 64%);
-      border-color: rgba(70, 211, 105, 0.58);
-      box-shadow: 0 0 36px rgba(70, 211, 105, 0.26), 0 18px 46px rgba(0, 0, 0, 0.85);
+      background: linear-gradient(160deg, rgba(14, 28, 20, 0.92) 0%, rgba(9, 13, 12, 0.95) 100%);
+      border-color: rgba(70, 211, 105, 0.55);
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.88), 0 0 38px rgba(70, 211, 105, 0.24), inset 0 1px 0 rgba(167, 243, 208, 0.18);
+    }
+    #novaServerScannerCard.is-matched::before {
+      background: linear-gradient(90deg, transparent 0%, rgba(70, 211, 105, 0.85) 35%, rgba(255, 255, 255, 0.6) 50%, rgba(70, 211, 105, 0.85) 65%, transparent 100%);
     }
     #novaServerScannerCard.is-failed {
-      border-color: rgba(239, 68, 68, 0.65);
-      box-shadow: 0 0 26px rgba(239, 68, 68, 0.25), 0 18px 46px rgba(0, 0, 0, 0.85);
+      border-color: rgba(239, 68, 68, 0.45);
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.88), 0 0 26px rgba(239, 68, 68, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
     .nova-trail-pill {
-      transition: all 0.24s ease;
+      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
     }
     @media (max-width: 520px) {
       #novaServerScannerCard {
         padding: 10px 12px !important;
-        max-width: 92% !important;
+        max-width: 90% !important;
       }
       #novaScannerSubline {
         display: none !important;
@@ -682,14 +700,14 @@
 
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v257').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v258').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-60-turso')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-61-turso')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/details.js?v=v257"></script>
-<script type="module" src="assets/maintenance.js?v=v257"></script>
+<script type="module" src="assets/details.js?v=v258"></script>
+<script type="module" src="assets/maintenance.js?v=v258"></script>
 </body>
 </html>
 

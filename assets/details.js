@@ -17,8 +17,8 @@ import {
   encodeVirtualId,
   decodeVirtualId,
   lookupVirtualIdBySlug
-} from './tmdb.js?v=v257';
-import { supabase } from './supabase.js?v=v257';
+} from './tmdb.js?v=v258';
+import { supabase } from './supabase.js?v=v258';
 
 const $ = id => document.getElementById(id);
 const root = $('detailContent');
@@ -530,54 +530,54 @@ async function load() {
           </div>
 
           <!-- NOVA Smart Multi-Server Switcher & Minimal Rebuffer Overlay -->
-          <div id="novaStreamLoadingOverlay" class="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/72 backdrop-blur-[5px] px-3 pointer-events-none transition-opacity duration-300" hidden>
-            <!-- Mode A: Live Animated Multi-Server Switcher Card -->
-            <div id="novaServerScannerCard" class="w-full max-w-[395px] rounded-xl px-4 py-3.5 sm:px-5 sm:py-4 text-white">
+          <div id="novaStreamLoadingOverlay" class="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/75 backdrop-blur-md px-3 pointer-events-none transition-opacity duration-300" hidden>
+            <!-- Mode A: Sleek Cinema Obsidian Glass Multi-Server Switcher Card -->
+            <div id="novaServerScannerCard" class="w-full max-w-[335px] sm:max-w-[385px] rounded-2xl px-3.5 py-3 sm:px-5 sm:py-4 text-white">
               <!-- Top Router Bar -->
               <div class="flex items-center justify-between gap-2 mb-2.5">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span id="novaScannerDot" class="w-2 h-2 rounded-full bg-[#E50914] shadow-[0_0_10px_#E50914] animate-pulse shrink-0"></span>
-                  <span class="text-[9.5px] sm:text-[10px] font-black tracking-[0.18em] text-white/75 uppercase truncate">NOVA SMART ROUTER</span>
+                  <span class="text-[9.5px] sm:text-[10px] font-black tracking-[0.2em] text-white/90 uppercase truncate">NOVA <span class="text-white/45 font-bold">SWITCHER</span></span>
                 </div>
-                <span id="novaScannerStep" class="px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-[9.5px] sm:text-[10px] font-extrabold tracking-wider text-white/90 uppercase shrink-0 tabular-nums">NODE 1 / 5</span>
+                <span id="novaScannerStep" class="px-2 py-0.5 rounded-full bg-white/[0.08] border border-white/10 text-[9.5px] sm:text-[10px] font-extrabold tracking-wider text-white/85 uppercase shrink-0 tabular-nums">1 / 5</span>
               </div>
 
               <!-- Center Active Server Switch Stage -->
-              <div id="novaScannerActiveBox" class="flex items-center gap-3 sm:gap-3.5 py-1.5">
-                <div id="novaScannerRadarWrap" class="relative w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center shrink-0">
-                  <span id="novaScannerSonar" class="nova-sonar-ring absolute inset-0 rounded-full border border-[#E50914]/60"></span>
-                  <span id="novaScannerOrbitOuter" class="nova-radar-outer absolute inset-0 rounded-full border-2 border-transparent border-t-[#E50914] border-r-[#E50914]/45"></span>
-                  <span id="novaScannerOrbitInner" class="nova-radar-inner absolute inset-[5px] rounded-full border-[1.5px] border-transparent border-b-cyan-400/90 border-l-white/40"></span>
-                  <span id="novaScannerIcon" class="material-symbols-outlined text-lg sm:text-xl text-white relative z-10" style="font-variation-settings: 'FILL' 1;">dns</span>
+              <div id="novaScannerActiveBox" class="flex items-center gap-3 py-1">
+                <div id="novaScannerRadarWrap" class="relative w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/[0.04] flex items-center justify-center shrink-0">
+                  <span id="novaScannerSonar" class="nova-sonar-ring absolute inset-0 rounded-full border border-[#E50914]/50"></span>
+                  <span id="novaScannerOrbitOuter" class="nova-radar-outer absolute inset-0 rounded-full border-2 border-transparent border-t-[#E50914] border-r-[#E50914]/40"></span>
+                  <span id="novaScannerOrbitInner" class="nova-radar-inner absolute inset-[4px] rounded-full border-[1.5px] border-transparent border-b-white/65 border-l-white/25"></span>
+                  <span id="novaScannerIcon" class="material-symbols-outlined text-[18px] sm:text-[20px] text-white relative z-10" style="font-variation-settings: 'FILL' 1;">bolt</span>
                 </div>
                 <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span id="novaScannerName" class="text-base sm:text-lg font-novaplay-display tracking-wider text-white uppercase leading-none">NOVA VEGA</span>
-                    <span id="novaScannerSpec" class="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 text-[9px] sm:text-[10px] font-bold text-white/85 uppercase tracking-wide">Hindi • 4K</span>
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span id="novaScannerName" class="text-[16px] sm:text-[18px] font-novaplay-display tracking-wider text-white uppercase leading-none truncate">NOVA PRIME</span>
+                    <span id="novaScannerSpec" class="px-1.5 py-0.5 rounded-md bg-white/[0.07] border border-white/10 text-[8.5px] sm:text-[9.5px] font-bold text-white/75 uppercase tracking-wide shrink-0">4K • Direct</span>
                   </div>
-                  <div class="mt-1.5 flex items-center gap-1.5">
-                    <span id="novaScannerStateBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#E50914]/20 border border-[#E50914]/50 text-[9.5px] sm:text-[10.5px] font-extrabold tracking-wider text-white uppercase">
-                      <span>CHECKING HASH...</span>
+                  <div class="mt-1 flex items-center gap-1.5">
+                    <span id="novaScannerStateBadge" class="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold tracking-wide text-white/80">
+                      <span>Connecting fastest server…</span>
                     </span>
                   </div>
                 </div>
               </div>
 
-              <!-- Animated Laser Scan Rail -->
-              <div class="relative h-1 w-full rounded-full bg-white/10 overflow-hidden mt-2.5 mb-2.5">
-                <div id="novaScannerBarFill" class="absolute inset-y-0 left-0 w-[18%] rounded-full bg-gradient-to-r from-[#E50914] via-[#ff4d58] to-white/90 transition-all duration-300"></div>
-                <div id="novaScannerBeam" class="nova-scan-beam absolute inset-y-0 left-0 w-[38%] bg-gradient-to-r from-transparent via-white/80 to-transparent"></div>
+              <!-- Razor-Thin Luminous Progress Rail -->
+              <div class="relative h-[3px] w-full rounded-full bg-white/10 overflow-hidden mt-2.5 mb-2.5">
+                <div id="novaScannerBarFill" class="absolute inset-y-0 left-0 w-[18%] rounded-full bg-gradient-to-r from-[#b80710] via-[#E50914] to-[#ff6b73] shadow-[0_0_10px_rgba(229,9,20,0.65)] transition-all duration-300"></div>
+                <div id="novaScannerBeam" class="nova-scan-beam absolute inset-y-0 left-0 w-[38%] bg-gradient-to-r from-transparent via-white/75 to-transparent"></div>
               </div>
 
-              <!-- Live Randomized Server Node Trail Pills -->
-              <div id="novaScannerTrail" class="flex flex-wrap items-center gap-1.5"></div>
+              <!-- Single-Row Precision 5-Node Server Stepper (Never wraps awkwardly!) -->
+              <div id="novaScannerTrail" class="grid grid-cols-5 gap-1"></div>
 
               <!-- Subtle Context Line -->
-              <p id="novaScannerSubline" class="mt-2 text-[10px] text-white/55 font-medium tracking-wide truncate">Auto-matching fastest ad-free server node...</p>
+              <p id="novaScannerSubline" class="mt-2 text-[9.5px] text-white/45 font-medium tracking-wide truncate">Auto-selecting fastest ad-free 4K stream…</p>
             </div>
 
             <!-- Mode B: Ultra-Minimal Mid-Playback Seek / Rebuffer Glass Pill -->
-            <div id="novaMiniRebufferPill" hidden class="flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-black/82 border border-white/15 shadow-[0_10px_30px_rgba(0,0,0,0.8)]">
+            <div id="novaMiniRebufferPill" hidden class="flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-[#101014]/[0.90] backdrop-blur-xl border border-white/15 shadow-[0_10px_30px_rgba(0,0,0,0.85)]">
               <div class="relative w-5 h-5 flex items-center justify-center shrink-0">
                 <span class="nova-radar-outer absolute inset-0 rounded-full border-2 border-[#E50914]/25 border-t-[#E50914]"></span>
               </div>
@@ -586,7 +586,7 @@ async function load() {
           </div>
 
           <!-- Custom Player Unavailable / Coming Soon Overlay (100% Native, Zero External Ad Iframes) -->
-          <div id="novaStreamErrorOverlay" class="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/82 backdrop-blur-sm px-5 text-center" hidden>
+          <div id="novaStreamErrorOverlay" class="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/85 backdrop-blur-sm px-5 text-center" hidden>
             <span id="novaStreamErrorIcon" class="material-symbols-outlined text-4xl sm:text-5xl text-[#E50914] mb-2">movie_off</span>
             <h3 id="novaStreamErrorTitle" class="text-sm sm:text-lg font-extrabold text-white tracking-wide mb-1">Custom Stream Unavailable</h3>
             <p id="novaStreamErrorMsg" class="text-[11px] sm:text-xs text-[#b3b3b3] max-w-md mb-4">No direct ad-free stream found on the custom engines right now.</p>
@@ -1623,6 +1623,7 @@ async function load() {
 
   // ==================== NOVA SMART MULTI-SERVER SWITCHER HUD ====================
   const NOVA_SERVER_NODES = {
+    turso:     { name: 'NOVA PRIME',    short: 'PRIME',    spec: '4K Vault • Direct',  icon: 'bolt',         color: '#E50914' },
     vegaplay:  { name: 'NOVA VEGA',     short: 'VEGA',     spec: 'Hindi • EN 4K',      icon: 'language',     color: '#E50914' },
     vidrock:   { name: 'NOVA ORION',    short: 'ORION',    spec: 'Ultra 4K • CDN',     icon: 'bolt',         color: '#06b6d4' },
     castle:    { name: 'NOVA TITAN',    short: 'TITAN',    spec: 'Hindi • HD Master',  icon: 'shield',       color: '#f59e0b' },
@@ -1686,19 +1687,19 @@ async function load() {
 
   const renderScannerTrail = () => {
     if (!scannerTrailEl) return;
-    const html = switcherState.queue.map((prov) => {
+    const html = switcherState.queue.slice(0, 5).map((prov) => {
       const m = getServerNodeMeta(prov);
       const st = switcherState.statusMap.get(prov) || 'pending';
       if (st === 'matched') {
-        return `<span class="nova-trail-pill inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#46d369]/20 border border-[#46d369]/70 text-[#46d369] text-[9.5px] font-black tracking-wider uppercase shadow-[0_0_12px_rgba(70,211,105,0.35)]"><span>✓</span><span>${escapeHTML(m.short)}</span></span>`;
+        return `<div class="nova-trail-pill flex items-center justify-center gap-0.5 px-1 py-1 rounded-lg bg-[#46d369]/15 border border-[#46d369]/65 text-[#46d369] text-[8.5px] sm:text-[9px] font-black tracking-wide uppercase shadow-[0_0_10px_rgba(70,211,105,0.28)] min-w-0"><span class="shrink-0">✓</span><span class="truncate">${escapeHTML(m.short)}</span></div>`;
       }
       if (st === 'failed') {
-        return `<span class="nova-trail-pill inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-500/10 border border-red-500/25 text-red-400/70 text-[9.5px] font-bold tracking-wider uppercase line-through"><span>✕</span><span>${escapeHTML(m.short)}</span></span>`;
+        return `<div class="nova-trail-pill flex items-center justify-center gap-0.5 px-1 py-1 rounded-lg bg-white/[0.025] border border-white/[0.06] text-white/30 text-[8.5px] sm:text-[9px] font-semibold tracking-wide uppercase line-through min-w-0"><span class="truncate">${escapeHTML(m.short)}</span></div>`;
       }
       if (st === 'testing') {
-        return `<span class="nova-trail-pill inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 border border-white/40 text-white text-[9.5px] font-black tracking-wider uppercase shadow-[0_0_12px_rgba(229,9,20,0.35)]"><span class="w-1.5 h-1.5 rounded-full bg-[#E50914] animate-pulse"></span><span>${escapeHTML(m.short)}</span></span>`;
+        return `<div class="nova-trail-pill flex items-center justify-center gap-1 px-1 py-1 rounded-lg bg-[#E50914]/20 border border-[#E50914]/70 text-white text-[8.5px] sm:text-[9px] font-black tracking-wide uppercase shadow-[0_0_12px_rgba(229,9,20,0.32)] min-w-0"><span class="w-1.5 h-1.5 rounded-full bg-[#E50914] animate-pulse shrink-0"></span><span class="truncate">${escapeHTML(m.short)}</span></div>`;
       }
-      return `<span class="nova-trail-pill inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-white/40 text-[9.5px] font-bold tracking-wider uppercase"><span>○</span><span>${escapeHTML(m.short)}</span></span>`;
+      return `<div class="nova-trail-pill flex items-center justify-center gap-0.5 px-1 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-white/45 text-[8.5px] sm:text-[9px] font-semibold tracking-wide uppercase min-w-0"><span class="truncate">${escapeHTML(m.short)}</span></div>`;
     }).join('');
     scannerTrailEl.innerHTML = html;
   };
@@ -1718,65 +1719,73 @@ async function load() {
     if (scannerNameEl) scannerNameEl.textContent = m.name;
     if (scannerSpecEl) {
       scannerSpecEl.textContent = m.spec;
-      scannerSpecEl.style.borderColor = phase === 'matched' ? 'rgba(70,211,105,0.45)' : `${m.color}55`;
+      scannerSpecEl.style.borderColor = phase === 'matched' ? 'rgba(70,211,105,0.4)' : 'rgba(255,255,255,0.12)';
+      scannerSpecEl.style.color = phase === 'matched' ? '#86efac' : 'rgba(255,255,255,0.75)';
     }
     if (scannerIconEl) {
-      scannerIconEl.textContent = phase === 'matched' ? 'check_circle' : phase === 'failed' ? 'cancel' : m.icon;
-      scannerIconEl.style.color = phase === 'matched' ? '#46d369' : phase === 'failed' ? '#f87171' : '#ffffff';
+      scannerIconEl.textContent = phase === 'matched' ? 'check_circle' : phase === 'failed' ? 'sync' : m.icon;
+      scannerIconEl.style.color = phase === 'matched' ? '#46d369' : phase === 'failed' ? '#fca5a5' : '#ffffff';
     }
-    const ottAccent = (() => {
-      try { return getComputedStyle(document.documentElement).getPropertyValue('--ott-accent').trim() || '#E50914'; }
-      catch { return '#E50914'; }
-    })();
+    const accent = '#E50914';
     if (scannerDotEl) {
-      scannerDotEl.style.backgroundColor = phase === 'matched' ? '#46d369' : phase === 'failed' ? '#ef4444' : ottAccent;
-      scannerDotEl.style.boxShadow = phase === 'matched' ? '0 0 10px #46d369' : `0 0 10px ${ottAccent}`;
+      scannerDotEl.style.backgroundColor = phase === 'matched' ? '#46d369' : phase === 'failed' ? '#f87171' : accent;
+      scannerDotEl.style.boxShadow = phase === 'matched' ? '0 0 10px #46d369' : `0 0 10px ${accent}`;
     }
     if (scannerSonarEl) {
-      scannerSonarEl.style.borderColor = phase === 'matched' ? 'rgba(70,211,105,0.75)' : phase === 'failed' ? 'rgba(239,68,68,0.65)' : `${m.color}88`;
+      scannerSonarEl.style.borderColor = phase === 'matched' ? 'rgba(70,211,105,0.65)' : phase === 'failed' ? 'rgba(248,113,113,0.45)' : 'rgba(229,9,20,0.48)';
     }
     if (scannerOrbitOuterEl) {
-      scannerOrbitOuterEl.style.borderTopColor = phase === 'matched' ? '#46d369' : phase === 'failed' ? '#ef4444' : ottAccent;
-      scannerOrbitOuterEl.style.borderRightColor = phase === 'matched' ? 'rgba(70,211,105,0.5)' : 'rgba(255,255,255,0.22)';
+      scannerOrbitOuterEl.style.borderTopColor = phase === 'matched' ? '#46d369' : phase === 'failed' ? '#f87171' : accent;
+      scannerOrbitOuterEl.style.borderRightColor = phase === 'matched' ? 'rgba(70,211,105,0.45)' : 'rgba(229,9,20,0.35)';
       scannerOrbitOuterEl.style.animationPlayState = phase === 'matched' ? 'paused' : 'running';
     }
     if (scannerOrbitInnerEl) {
-      scannerOrbitInnerEl.style.borderBottomColor = phase === 'matched' ? '#46d369' : '#38bdf8';
+      scannerOrbitInnerEl.style.borderBottomColor = phase === 'matched' ? '#46d369' : 'rgba(255,255,255,0.65)';
       scannerOrbitInnerEl.style.animationPlayState = phase === 'matched' ? 'paused' : 'running';
     }
     if (scannerStateBadgeEl) {
+      const cleanStatus = (raw, fallback) => {
+        const t = String(raw || '').trim();
+        if (!t) return fallback;
+        if (/CHECKING STREAM HASH|MATCHING STREAM HASH/i.test(t)) return 'Connecting fastest stream…';
+        if (/NO MATCH|SERVER DROPPED/i.test(t)) return 'Switching to next server…';
+        if (/MATCHED|STREAM LOCKED/i.test(t)) return 'Connected • Starting playback…';
+        return t;
+      };
       if (phase === 'matched') {
-        scannerStateBadgeEl.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#46d369]/20 border border-[#46d369]/65 text-[9.5px] sm:text-[10.5px] font-black tracking-wider text-[#46d369] uppercase';
-        scannerStateBadgeEl.textContent = customBadge || '✓ MATCHED • STREAM LOCKED';
+        scannerStateBadgeEl.className = 'inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold tracking-wide text-[#46d369]';
+        scannerStateBadgeEl.textContent = cleanStatus(customBadge, 'Connected • Starting playback…');
       } else if (phase === 'failed') {
-        scannerStateBadgeEl.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-500/20 border border-red-500/55 text-[9.5px] sm:text-[10.5px] font-black tracking-wider text-red-300 uppercase';
-        scannerStateBadgeEl.textContent = customBadge || '✕ NO MATCH • SWITCHING SERVER...';
+        scannerStateBadgeEl.className = 'inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold tracking-wide text-red-300/90';
+        scannerStateBadgeEl.textContent = cleanStatus(customBadge, 'Switching to next server…');
       } else {
-        scannerStateBadgeEl.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#E50914]/20 border border-[#E50914]/50 text-[9.5px] sm:text-[10.5px] font-extrabold tracking-wider text-white uppercase';
-        scannerStateBadgeEl.textContent = customBadge || 'MATCHING STREAM HASH...';
+        scannerStateBadgeEl.className = 'inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold tracking-wide text-white/80';
+        scannerStateBadgeEl.textContent = cleanStatus(customBadge, 'Connecting fastest stream…');
       }
     }
     if (scannerStepEl) {
       if (phase === 'matched') {
-        scannerStepEl.textContent = 'LOCKED';
-        scannerStepEl.className = 'px-2 py-0.5 rounded-full bg-[#46d369]/20 border border-[#46d369]/60 text-[9.5px] sm:text-[10px] font-black tracking-wider text-[#46d369] uppercase shrink-0';
+        scannerStepEl.textContent = '✓ READY';
+        scannerStepEl.className = 'px-2 py-0.5 rounded-full bg-[#46d369]/18 border border-[#46d369]/55 text-[9.5px] sm:text-[10px] font-black tracking-wider text-[#46d369] uppercase shrink-0';
       } else {
         const idxPos = Math.max(1, switcherState.queue.indexOf(prov) + 1);
-        scannerStepEl.textContent = `NODE ${idxPos} / ${switcherState.queue.length}`;
-        scannerStepEl.className = 'px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-[9.5px] sm:text-[10px] font-extrabold tracking-wider text-white/90 uppercase shrink-0 tabular-nums';
+        scannerStepEl.textContent = `${idxPos} / ${switcherState.queue.length}`;
+        scannerStepEl.className = 'px-2 py-0.5 rounded-full bg-white/[0.08] border border-white/10 text-[9.5px] sm:text-[10px] font-extrabold tracking-wider text-white/85 uppercase shrink-0 tabular-nums';
       }
     }
     if (scannerBarFillEl) {
       if (phase === 'matched') {
         scannerBarFillEl.style.width = '100%';
-        scannerBarFillEl.style.background = 'linear-gradient(90deg, #22c55e, #46d369, #a7f3d0)';
+        scannerBarFillEl.style.background = 'linear-gradient(90deg, #16a34a, #46d369, #a7f3d0)';
+        scannerBarFillEl.style.boxShadow = '0 0 12px rgba(70,211,105,0.65)';
       } else {
         const doneCount = Array.from(switcherState.statusMap.values()).filter(v => v === 'failed').length;
-        const pct = Math.min(90, Math.max(16, Math.round(((doneCount + 0.65) / Math.max(1, switcherState.queue.length)) * 100)));
+        const pct = Math.min(90, Math.max(18, Math.round(((doneCount + 0.65) / Math.max(1, switcherState.queue.length)) * 100)));
         scannerBarFillEl.style.width = `${pct}%`;
         scannerBarFillEl.style.background = phase === 'failed'
-          ? 'linear-gradient(90deg, #dc2626, #f87171)'
-          : `linear-gradient(90deg, ${ottAccent}, ${m.color}, #ffffff)`;
+          ? 'linear-gradient(90deg, #b91c1c, #f87171)'
+          : 'linear-gradient(90deg, #b80710, #E50914, #ff6b73)';
+        scannerBarFillEl.style.boxShadow = '0 0 10px rgba(229,9,20,0.6)';
       }
     }
     if (scannerBeamEl) scannerBeamEl.hidden = phase === 'matched';
@@ -1849,7 +1858,7 @@ async function load() {
 
     const basePool = (isAnimeTitle || isAnimationTitle)
       ? ['vegaplay', 'vidrock', 'anikage', 'anime', 'castle', 'beta', 'lamda']
-      : ['vegaplay', 'vidrock', 'castle', 'beta', 'lamda', 'delta', 'moviebox'];
+      : ['turso', 'vidrock', 'castle', 'vegaplay', 'beta', 'lamda', 'moviebox'];
 
     const shuffled = shuffleList(basePool.filter(p => p !== failedProvider)).slice(0, failedProvider ? 4 : 5);
     const queue = failedProvider ? [failedProvider, ...shuffled] : shuffled;
