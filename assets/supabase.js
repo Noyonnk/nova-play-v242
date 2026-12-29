@@ -10,7 +10,7 @@ import {
   novaSlugify,
   lookupActorIdBySlug,
   IMG
-} from './tmdb.js?v=v253';
+} from './tmdb.js?v=v254';
 
 export function clearNovaCache() {}
 

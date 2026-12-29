@@ -17,8 +17,8 @@ import {
   encodeVirtualId,
   decodeVirtualId,
   lookupVirtualIdBySlug
-} from './tmdb.js?v=v253';
-import { supabase } from './supabase.js?v=v253';
+} from './tmdb.js?v=v254';
+import { supabase } from './supabase.js?v=v254';
 
 const $ = id => document.getElementById(id);
 const root = $('detailContent');
@@ -421,12 +421,8 @@ async function load() {
             </span>
           </div>
 
-          <!-- Top-Right Player Quick Actions (Quick Audio, Episodes Drawer, Screen Fit/Fill/Zoom, PiP, Screen Lock) -->
+          <!-- Top-Right Player Quick Actions (Episodes Drawer, Screen Fit/Fill/Zoom, PiP, Screen Lock) -->
           <div id="novaPlayerTopActions" hidden style="z-index: 35;" class="absolute top-2.5 right-2.5 sm:top-3.5 sm:right-4 z-30 flex items-center gap-1 sm:gap-1.5 transition-opacity duration-300">
-            <button id="topQuickAudioBtn" type="button" class="flex items-center gap-1 px-2 py-1 rounded-md bg-black/65 hover:bg-[#E50914] backdrop-blur-md border border-white/20 text-white text-[10px] sm:text-[11px] font-bold transition-all cursor-pointer shadow-lg" title="Audio & Subtitles">
-              <span class="material-symbols-outlined text-[15px]">graphic_eq</span>
-              <span id="topQuickAudioText" class="max-w-[58px] truncate">Audio</span>
-            </button>
             ${hasSeasons ? `
               <button id="topEpisodesBtn" type="button" class="flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1 rounded-md bg-black/65 hover:bg-[#E50914] backdrop-blur-md border border-white/20 text-white text-[10px] sm:text-[11px] font-bold transition-all cursor-pointer shadow-lg" title="Episodes (In-Player)">
                 <span class="material-symbols-outlined text-[16px]">video_library</span>
@@ -721,9 +717,9 @@ async function load() {
                   NOVA 4K
                 </span>
 
-                <button id="barAudioQuickBtn" type="button" class="relative flex items-center justify-center gap-1 p-1 sm:px-2 sm:py-1.5 rounded-md bg-white/10 hover:bg-[#E50914] border border-white/15 text-white transition-all cursor-pointer" title="Audio Language">
-                  <span class="material-symbols-outlined text-[18px] sm:text-[19px]">graphic_eq</span>
-                  <span id="barAudioQuickText" class="hidden sm:inline text-[10.5px] font-bold max-w-[68px] truncate">Audio</span>
+                <button id="barAudioQuickBtn" type="button" class="relative flex items-center justify-center gap-1 px-1.5 py-1 sm:px-2 sm:py-1.5 rounded-md bg-white/10 hover:bg-[#E50914] border border-white/15 text-white transition-all cursor-pointer" title="Audio Language">
+                  <span class="material-symbols-outlined text-[16px] sm:text-[19px]">graphic_eq</span>
+                  <span id="barAudioQuickText" class="inline text-[10px] sm:text-[10.5px] font-bold max-w-[52px] sm:max-w-[68px] truncate">Audio</span>
                   <span id="barAudioMultiDot" hidden class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#46d369] ring-1 ring-black"></span>
                 </button>
 
@@ -1223,8 +1219,6 @@ async function load() {
   const topBrandEl = $('novaPlayerTopBrand');
   const topTitleEl = $('novaPlayerTopTitle');
   const topActionsEl = $('novaPlayerTopActions');
-  const topQuickAudioBtn = $('topQuickAudioBtn');
-  const topQuickAudioText = $('topQuickAudioText');
   const audioSubsModal = $('novaAudioSubsModal');
   const topEpisodesBtn = $('topEpisodesBtn');
   const topAspectBtn = $('topAspectBtn');
@@ -3392,7 +3386,6 @@ async function load() {
 
     if (barAudioQuickBtn) barAudioQuickBtn.addEventListener('click', toggleAudioSubsModal);
     if (barSubQuickBtn) barSubQuickBtn.addEventListener('click', toggleAudioSubsModal);
-    if (topQuickAudioBtn) topQuickAudioBtn.addEventListener('click', toggleAudioSubsModal);
     if ($('closeAudioSubsModalBtn')) {
       $('closeAudioSubsModalBtn').addEventListener('click', (e) => {
         e.preventDefault();
@@ -3576,7 +3569,6 @@ async function load() {
     const activeShort = activeItem.short || activeItem.label || 'Original';
     if (summaryEl) summaryEl.textContent = activeShort;
     if (barAudioQuickText) barAudioQuickText.textContent = activeShort || 'Audio';
-    if (topQuickAudioText) topQuickAudioText.textContent = activeShort || 'Audio';
     if (audioSubsModal && !audioSubsModal.hidden && syncAudioSubsModalColumnsFn) {
       syncAudioSubsModalColumnsFn();
     }
