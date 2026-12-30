@@ -1,4 +1,4 @@
-const CACHE = 'nova-play-autostream-v270-livetv';
+const CACHE = 'nova-play-autostream-v271-livetv';
 const OFFLINE_ASSETS = ['./offline.html', './assets/icon-192.png'];
 
 self.addEventListener('install', (e) => {

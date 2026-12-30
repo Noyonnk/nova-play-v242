@@ -38,16 +38,12 @@ const serverCycleBtn = $('liveServerCycleBtn');
 const serverLabel = $('liveServerLabel');
 const retryBtn = $('liveRetryBtn');
 const fullscreenBtn = $('liveFullscreenBtn');
-const prevChBtn = $('livePrevChBtn');
-const nextChBtn = $('liveNextChBtn');
 const syncSourcesBtn = $('liveSyncSourcesBtn');
 const syncLabel = $('liveSyncLabel');
 
 // Custom Broadcast Controls
 const ctrlPlayBtn = $('ctrlPlayBtn');
 const ctrlPlayIcon = $('ctrlPlayIcon');
-const ctrlPrevBtn = $('ctrlPrevBtn');
-const ctrlNextBtn = $('ctrlNextBtn');
 const ctrlMuteBtn = $('ctrlMuteBtn');
 const ctrlMuteIcon = $('ctrlMuteIcon');
 const ctrlVolSlider = $('ctrlVolSlider');
@@ -62,13 +58,6 @@ const ctrlFullscreenBtn = $('ctrlFullscreenBtn');
 const ctrlFsIcon = $('ctrlFsIcon');
 const pipBtn = $('livePipBtn');
 const theaterTopBtn = $('liveTheaterTopBtn');
-
-// Smart TV Remote OSD
-const tvOsdEl = $('liveTvOsd');
-const tvOsdNumEl = $('liveTvOsdNum');
-const tvOsdNameEl = $('liveTvOsdName');
-const tvOsdCatEl = $('liveTvOsdCat');
-const tvNumOsdEl = $('liveTvNumOsd');
 
 const STORAGE_FAVS = 'nova_livetv_favs_v1';
 const STORAGE_RECENT = 'nova_livetv_recent_v1';
@@ -86,9 +75,6 @@ let hlsInstance = null;
 let playbackToken = 0;
 let stallWatchdog = null;
 let controlsHideTimer = null;
-let tvOsdTimer = null;
-let tvNumBuffer = '';
-let tvNumTimer = null;
 let favoriteIds = loadJsonSet(STORAGE_FAVS);
 let recentIds = loadJsonArray(STORAGE_RECENT);
 
@@ -558,14 +544,12 @@ function renderGuideList() {
   list.forEach((ch, idx) => {
     const isPlaying = Boolean(currentChannel && currentChannel.id === ch.id);
     const isFav = favoriteIds.has(ch.id);
-    const num = String(idx + 1).padStart(2, '0');
 
     const row = document.createElement('div');
     row.role = 'button';
     row.tabIndex = 0;
     row.className = `guide-row group rounded-lg px-2.5 py-2 flex items-center gap-2.5 cursor-pointer ${isPlaying ? 'active' : ''}`;
     row.innerHTML = `
-      <span class="w-5 text-[10px] font-bold text-zinc-500 text-right shrink-0 tabular-nums">${num}</span>
       <div class="w-9 h-9 rounded-lg logo-plate flex items-center justify-center overflow-hidden shrink-0">
         ${renderLogoHtml(ch, 'w-full h-full object-contain p-1')}
       </div>
@@ -592,13 +576,11 @@ function renderGuideList() {
         return;
       }
       playChannel(ch, false);
-      showTvChannelOsd(ch, idx + 1);
     });
     row.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         playChannel(ch, false);
-        showTvChannelOsd(ch, idx + 1);
       }
     });
     frag.append(row);
@@ -640,27 +622,22 @@ function renderChannelsGrid() {
   }
 
   const frag = document.createDocumentFragment();
-  list.forEach((ch, idx) => {
+  list.forEach((ch) => {
     const isPlaying = Boolean(currentChannel && currentChannel.id === ch.id);
     const isFav = favoriteIds.has(ch.id);
-    const chNum = String(idx + 1).padStart(2, '0');
 
     const card = document.createElement('div');
     card.role = 'button';
     card.tabIndex = 0;
-    card.dataset.chIndex = String(idx);
     card.className = `channel-card group relative rounded-xl p-3 flex flex-col gap-3 cursor-pointer ${isPlaying ? 'active' : ''}`;
     card.innerHTML = `
       <div class="flex items-start justify-between gap-2">
         <div class="w-12 h-12 rounded-xl logo-plate flex items-center justify-center overflow-hidden shrink-0">
           ${renderLogoHtml(ch, 'w-full h-full object-contain p-1.5')}
         </div>
-        <div class="flex items-center gap-1">
-          <span class="text-[10px] font-bold text-zinc-500 tabular-nums">CH ${chNum}</span>
-          <button type="button" data-fav-id="${escapeHTML(ch.id)}" aria-label="Toggle favorite" class="w-6 h-6 rounded-md flex items-center justify-center ${isFav ? 'text-[#E50914]' : 'text-zinc-500 hover:text-white'} transition-colors">
-            <span class="material-symbols-outlined text-[15px]" style="font-variation-settings:'FILL' ${isFav ? 1 : 0};">favorite</span>
-          </button>
-        </div>
+        <button type="button" data-fav-id="${escapeHTML(ch.id)}" aria-label="Toggle favorite" class="w-7 h-7 rounded-md flex items-center justify-center ${isFav ? 'text-[#E50914]' : 'text-zinc-500 hover:text-white'} transition-colors">
+          <span class="material-symbols-outlined text-[16px]" style="font-variation-settings:'FILL' ${isFav ? 1 : 0};">favorite</span>
+        </button>
       </div>
 
       <div class="min-w-0">
@@ -685,14 +662,12 @@ function renderChannelsGrid() {
         return;
       }
       playChannel(ch, false);
-      showTvChannelOsd(ch, idx + 1);
       if (playerWrap) playerWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
     card.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         playChannel(ch, false);
-        showTvChannelOsd(ch, idx + 1);
       }
     });
     frag.append(card);
@@ -906,13 +881,16 @@ if (overlayProxyBtn) {
   });
 }
 if (overlayNextBtn) {
-  overlayNextBtn.addEventListener('click', () => switchChannelByOffset(1));
+  overlayNextBtn.addEventListener('click', () => {
+    const list = getFilteredChannels(true);
+    if (!list.length) return;
+    let curIdx = list.findIndex((c) => currentChannel && c.id === currentChannel.id);
+    if (curIdx < 0) curIdx = 0;
+    const nextCh = list[(curIdx + 1) % list.length];
+    if (nextCh) playChannel(nextCh, false);
+  });
 }
 
-if (prevChBtn) prevChBtn.addEventListener('click', () => switchChannelByOffset(-1));
-if (nextChBtn) nextChBtn.addEventListener('click', () => switchChannelByOffset(1));
-if (ctrlPrevBtn) ctrlPrevBtn.addEventListener('click', () => switchChannelByOffset(-1));
-if (ctrlNextBtn) ctrlNextBtn.addEventListener('click', () => switchChannelByOffset(1));
 if (fullscreenBtn) fullscreenBtn.addEventListener('click', toggleLiveFullscreen);
 if (ctrlFullscreenBtn) ctrlFullscreenBtn.addEventListener('click', toggleLiveFullscreen);
 
@@ -923,39 +901,6 @@ if (syncSourcesBtn) {
     if (syncLabel) syncLabel.textContent = 'Synced!';
     setTimeout(() => { if (syncLabel) syncLabel.textContent = 'Refresh Feeds'; }, 2200);
   });
-}
-
-function showTvChannelOsd(ch, chNumber) {
-  if (!tvOsdEl || !ch) return;
-  if (tvOsdNumEl) tvOsdNumEl.textContent = `CH ${String(chNumber || 1).padStart(2, '0')}`;
-  if (tvOsdNameEl) tvOsdNameEl.textContent = ch.name || 'Live Channel';
-  if (tvOsdCatEl) tvOsdCatEl.textContent = `${ch.category || 'Live TV'} • CH+/CH- to zap • 0-9 to dial`;
-  tvOsdEl.hidden = false;
-  clearTimeout(tvOsdTimer);
-  tvOsdTimer = setTimeout(() => {
-    if (tvOsdEl) tvOsdEl.hidden = true;
-  }, 2600);
-}
-
-function switchChannelByOffset(delta) {
-  const list = getFilteredChannels(true);
-  if (!list.length) return;
-  let curIdx = list.findIndex((c) => currentChannel && c.id === currentChannel.id);
-  if (curIdx < 0) curIdx = 0;
-  const nextIdx = (curIdx + delta + list.length) % list.length;
-  const nextCh = list[nextIdx];
-  playChannel(nextCh, false);
-  showTvChannelOsd(nextCh, nextIdx + 1);
-}
-
-function switchChannelByNumber(num1Based) {
-  const list = getFilteredChannels(true);
-  if (!list.length) return;
-  const idx = Math.max(0, Math.min(list.length - 1, num1Based - 1));
-  const target = list[idx];
-  if (!target) return;
-  playChannel(target, false);
-  showTvChannelOsd(target, idx + 1);
 }
 
 function toggleLiveFullscreen() {
@@ -977,7 +922,7 @@ document.addEventListener('fullscreenchange', () => {
   if (ctrlFsIcon) ctrlFsIcon.textContent = isFs ? 'fullscreen_exit' : 'fullscreen';
 });
 
-// ==================== SMART TV REMOTE & KEYBOARD SHORTCUTS ====================
+// ==================== WEB PLAYER KEYBOARD SHORTCUTS ====================
 document.addEventListener('keydown', (e) => {
   const tag = (document.activeElement?.tagName || '').toUpperCase();
   const isTyping = (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable);
@@ -987,43 +932,12 @@ document.addEventListener('keydown', (e) => {
   }
 
   const key = e.key || '';
-  const code = e.keyCode || e.which || 0;
-  const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-
   if (key === '/' && searchInput) {
     e.preventDefault();
     searchInput.focus();
     return;
   }
-  if (key === 'ChannelUp' || key === 'PageUp' || key === 'MediaTrackNext' || code === 166 || code === 427) {
-    e.preventDefault();
-    switchChannelByOffset(1);
-    return;
-  }
-  if (key === 'ChannelDown' || key === 'PageDown' || key === 'MediaTrackPrevious' || code === 167 || code === 428) {
-    e.preventDefault();
-    switchChannelByOffset(-1);
-    return;
-  }
-
-  if (/^[0-9]$/.test(key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
-    e.preventDefault();
-    tvNumBuffer = (tvNumBuffer + key).slice(-3);
-    if (tvNumOsdEl) {
-      tvNumOsdEl.textContent = `CH ${tvNumBuffer}`;
-      tvNumOsdEl.hidden = false;
-    }
-    clearTimeout(tvNumTimer);
-    tvNumTimer = setTimeout(() => {
-      const targetNum = parseInt(tvNumBuffer, 10);
-      tvNumBuffer = '';
-      if (tvNumOsdEl) tvNumOsdEl.hidden = true;
-      if (targetNum > 0) switchChannelByNumber(targetNum);
-    }, 1100);
-    return;
-  }
-
-  if (key === 'MediaPlayPause' || key === 'MediaPlay' || key === 'MediaPause' || code === 179 || code === 415 || code === 19 || key === 'k' || key === 'K') {
+  if (key === 'k' || key === 'K') {
     if (videoEl && !playerWrap?.classList.contains('is-youtube')) {
       e.preventDefault();
       if (videoEl.paused) videoEl.play().catch(() => {});
@@ -1031,7 +945,6 @@ document.addEventListener('keydown', (e) => {
     }
     return;
   }
-
   if (key === 'm' || key === 'M') {
     if (videoEl && !playerWrap?.classList.contains('is-youtube')) {
       e.preventDefault();
@@ -1039,76 +952,14 @@ document.addEventListener('keydown', (e) => {
     }
     return;
   }
-
   if (key === 't' || key === 'T') {
     e.preventDefault();
     toggleTheaterMode();
     return;
   }
-
-  if (key === 'f' || key === 'F' || code === 403) {
+  if (key === 'f' || key === 'F') {
     e.preventDefault();
     toggleLiveFullscreen();
-    return;
-  }
-
-  if (isFs) {
-    if (key === 'ArrowUp' || key === 'ArrowRight') { e.preventDefault(); switchChannelByOffset(1); return; }
-    if (key === 'ArrowDown' || key === 'ArrowLeft') { e.preventDefault(); switchChannelByOffset(-1); return; }
-    if (key === 'Enter' || key === ' ') {
-      e.preventDefault();
-      const list = getFilteredChannels(true);
-      const idx = list.findIndex((c) => currentChannel && c.id === currentChannel.id);
-      if (currentChannel) showTvChannelOsd(currentChannel, idx >= 0 ? idx + 1 : 1);
-      return;
-    }
-    if (key === 'Backspace' || key === 'BrowserBack') { e.preventDefault(); toggleLiveFullscreen(); return; }
-    return;
-  }
-
-  // Smooth 2D Smart TV D-Pad Grid Navigation
-  const cards = channelsGridEl ? [...channelsGridEl.querySelectorAll('.channel-card')] : [];
-  if (!cards.length) return;
-  const activeCardIdx = cards.indexOf(document.activeElement);
-
-  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(key)) {
-    if (activeCardIdx === -1) {
-      if (document.activeElement === videoEl || document.activeElement === document.body) {
-        e.preventDefault();
-        if (key === 'ArrowDown') {
-          const playingIdx = cards.findIndex((c) => c.classList.contains('active'));
-          const focusEl = cards[playingIdx >= 0 ? playingIdx : 0];
-          if (focusEl) {
-            focusEl.focus();
-            focusEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          }
-        } else if (key === 'ArrowRight' || key === 'ArrowUp') {
-          switchChannelByOffset(1);
-        } else if (key === 'ArrowLeft') {
-          switchChannelByOffset(-1);
-        }
-      }
-      return;
-    }
-
-    e.preventDefault();
-    const gridStyle = window.getComputedStyle(channelsGridEl);
-    const cols = Math.max(1, gridStyle.gridTemplateColumns.split(' ').filter(Boolean).length);
-    let nextIdx = activeCardIdx;
-    if (key === 'ArrowRight') nextIdx = Math.min(cards.length - 1, activeCardIdx + 1);
-    else if (key === 'ArrowLeft') nextIdx = Math.max(0, activeCardIdx - 1);
-    else if (key === 'ArrowDown') nextIdx = Math.min(cards.length - 1, activeCardIdx + cols);
-    else if (key === 'ArrowUp') {
-      if (activeCardIdx - cols < 0) {
-        if (fullscreenBtn) fullscreenBtn.focus();
-        return;
-      }
-      nextIdx = activeCardIdx - cols;
-    }
-    if (cards[nextIdx]) {
-      cards[nextIdx].focus();
-      cards[nextIdx].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
   }
 });
 

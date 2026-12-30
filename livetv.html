@@ -195,17 +195,6 @@
       background: #0c0c10;
       border: 1px solid rgba(255, 255, 255, 0.09);
     }
-
-    /* Android TV Remote / Keyboard D-Pad Focus Ring */
-    .channel-card:focus-visible,
-    .guide-row:focus-visible,
-    .cat-tab:focus-visible,
-    .tv-focusable:focus-visible {
-      outline: none !important;
-      border-color: #ffffff !important;
-      box-shadow: 0 0 0 3px #E50914 !important;
-      z-index: 10;
-    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -310,12 +299,6 @@
             <button id="ctrlPlayBtn" type="button" aria-label="Play or Pause" class="w-9 h-9 rounded-lg hover:bg-white/15 text-white flex items-center justify-center transition-colors">
               <span id="ctrlPlayIcon" class="material-symbols-outlined text-[24px]">pause</span>
             </button>
-            <button id="ctrlPrevBtn" type="button" title="Previous Channel (CH-)" class="w-8 h-8 rounded-lg hover:bg-white/15 text-white/90 hover:text-white flex items-center justify-center transition-colors">
-              <span class="material-symbols-outlined text-[20px]">skip_previous</span>
-            </button>
-            <button id="ctrlNextBtn" type="button" title="Next Channel (CH+)" class="w-8 h-8 rounded-lg hover:bg-white/15 text-white/90 hover:text-white flex items-center justify-center transition-colors">
-              <span class="material-symbols-outlined text-[20px]">skip_next</span>
-            </button>
 
             <!-- Volume Group -->
             <div class="flex items-center gap-1.5">
@@ -351,18 +334,6 @@
           </div>
         </div>
 
-        <!-- Smart TV Remote OSD Lower-Third Banner -->
-        <div id="liveTvOsd" hidden class="absolute bottom-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-4 py-2.5 rounded-xl bg-[#0c0c10]/92 backdrop-blur-xl border border-[#E50914]/60 shadow-2xl flex items-center gap-3 max-w-[90%]">
-          <span id="liveTvOsdNum" class="px-2.5 py-1 rounded bg-[#E50914] text-white font-netflix-display text-lg tracking-wider leading-none shrink-0">CH 01</span>
-          <div class="min-w-0">
-            <div id="liveTvOsdName" class="text-sm sm:text-base font-headline-md font-extrabold text-white truncate">Channel Name</div>
-            <div id="liveTvOsdCat" class="text-[11px] text-zinc-400 truncate">CH+ / CH- to zap • 0-9 to dial</div>
-          </div>
-        </div>
-
-        <!-- Smart TV Numeric Channel Dial OSD -->
-        <div id="liveTvNumOsd" hidden class="absolute top-4 right-4 z-30 pointer-events-none px-4 py-2 rounded-xl bg-black/90 border-2 border-[#E50914] text-white font-netflix-display text-3xl tracking-widest shadow-2xl">CH 00</div>
-
         <!-- Loading / Recovery Overlay -->
         <div id="livePlayerOverlay" class="absolute inset-0 z-15 bg-[#0a0a0c]/85 backdrop-blur-sm flex flex-col items-center justify-center text-center p-5">
           <div id="liveSpinner" class="w-11 h-11 rounded-full border-2 border-white/15 border-t-[#E50914] animate-spin mb-3"></div>
@@ -375,7 +346,7 @@
             </button>
             <button id="overlayNextBtn" type="button" class="px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold flex items-center gap-1.5 transition-colors">
               <span class="material-symbols-outlined text-[16px]">skip_next</span>
-              <span>Next Channel</span>
+              <span>Try Another</span>
             </button>
           </div>
         </div>
@@ -392,38 +363,26 @@
               <h1 id="nowPlayingTitle" class="text-base sm:text-lg font-headline-md font-extrabold text-white truncate">NOVA PLAY Live TV</h1>
               <span id="nowPlayingQuality" class="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-bold text-zinc-200 uppercase tracking-wider shrink-0">HD</span>
             </div>
-            <p id="nowPlayingMeta" class="text-xs text-zinc-400 truncate mt-0.5">Select any channel from the guide to watch live</p>
+            <p id="nowPlayingMeta" class="text-xs text-zinc-400 truncate mt-0.5">Select any stream below to watch live</p>
           </div>
         </div>
 
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap">
-          <button id="liveFavToggleBtn" type="button" title="Save to Favorite Channels" class="tv-focusable px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/12 border border-white/10 text-zinc-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-colors">
+          <button id="liveFavToggleBtn" type="button" title="Save to Favorites" class="px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/12 border border-white/10 text-zinc-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-colors">
             <span id="liveFavIcon" class="material-symbols-outlined text-[17px]">favorite</span>
             <span class="hidden sm:inline" id="liveFavLabel">Favorite</span>
           </button>
 
-          <button id="liveServerCycleBtn" type="button" title="Switch Stream Server / Edge Proxy" class="tv-focusable px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/12 border border-white/10 text-zinc-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-colors">
+          <button id="liveServerCycleBtn" type="button" title="Switch Stream Server / Edge Proxy" class="px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/12 border border-white/10 text-zinc-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-colors">
             <span class="material-symbols-outlined text-[17px]">dns</span>
             <span id="liveServerLabel">Server 1</span>
           </button>
 
-          <div class="flex items-center rounded-lg overflow-hidden border border-white/10 bg-white/[0.05]">
-            <button id="livePrevChBtn" type="button" title="Previous Channel (CH-)" class="tv-focusable px-2.5 py-2 hover:bg-white/10 text-white text-xs font-bold flex items-center gap-0.5 transition-colors">
-              <span class="material-symbols-outlined text-[17px]">skip_previous</span>
-              <span class="hidden md:inline">CH-</span>
-            </button>
-            <span class="w-px h-5 bg-white/10"></span>
-            <button id="liveNextChBtn" type="button" title="Next Channel (CH+)" class="tv-focusable px-2.5 py-2 hover:bg-white/10 text-white text-xs font-bold flex items-center gap-0.5 transition-colors">
-              <span class="hidden md:inline">CH+</span>
-              <span class="material-symbols-outlined text-[17px]">skip_next</span>
-            </button>
-          </div>
-
-          <button id="liveRetryBtn" type="button" title="Reload Channel" class="tv-focusable w-9 h-9 rounded-lg bg-white/[0.06] hover:bg-white/12 border border-white/10 text-white flex items-center justify-center transition-colors">
+          <button id="liveRetryBtn" type="button" title="Reload Stream" class="w-9 h-9 rounded-lg bg-white/[0.06] hover:bg-white/12 border border-white/10 text-white flex items-center justify-center transition-colors">
             <span class="material-symbols-outlined text-[18px]">refresh</span>
           </button>
 
-          <button id="liveFullscreenBtn" type="button" class="tv-focusable px-3.5 py-2 rounded-lg bg-[#E50914] hover:bg-[#f6121d] text-white text-xs font-bold flex items-center gap-1.5 transition-colors">
+          <button id="liveFullscreenBtn" type="button" class="px-3.5 py-2 rounded-lg bg-[#E50914] hover:bg-[#f6121d] text-white text-xs font-bold flex items-center gap-1.5 transition-colors">
             <span class="material-symbols-outlined text-[17px]">fullscreen</span>
             <span class="hidden sm:inline">Fullscreen</span>
           </button>
@@ -453,7 +412,7 @@
 
       <!-- Subtle Guide Footer -->
       <div class="px-3.5 py-2 border-t border-white/[0.06] bg-black/30 flex items-center justify-between text-[10px] text-zinc-500 shrink-0">
-        <span>CH+/CH- • 0-9 Dial • T Theater</span>
+        <span>Auto-synced Live Feeds</span>
         <button id="liveSyncSourcesBtn" type="button" class="inline-flex items-center gap-1 text-zinc-400 hover:text-white font-semibold transition-colors">
           <span class="material-symbols-outlined text-[13px]">sync</span>
           <span id="liveSyncLabel">Refresh Feeds</span>
@@ -498,7 +457,7 @@
   </a>
 </nav>
 
-<script type="module" src="assets/livetv.js?v=v270"></script>
-<script type="module" src="assets/maintenance.js?v=v270"></script>
+<script type="module" src="assets/livetv.js?v=v271"></script>
+<script type="module" src="assets/maintenance.js?v=v271"></script>
 </body>
 </html>
