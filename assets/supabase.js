@@ -127,8 +127,18 @@ async function ensureCatalogInitialized() {
     // Empty Turso catalog => no TMDB-only shelves (Coming Soon / Actors) until titles are imported
     const catalogHasItems = !!(verifiedRes && Array.isArray(verifiedRes.items) && verifiedRes.items.length > 0);
     const emptyRes = { results: [] };
+    const pad2 = n => String(n).padStart(2, '0');
+    const toLocalIsoDate = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const minUpcomingDate = toLocalIsoDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
+    const maxUpcomingDate = toLocalIsoDate(new Date(Date.now() + 240 * 24 * 60 * 60 * 1000));
     const [upcomingMovies, peopleP1, peopleP2] = catalogHasItems ? await Promise.all([
-      tmdbFetch('/movie/upcoming', { page: 1 }).catch(() => emptyRes),
+      tmdbFetch('/discover/movie', {
+        include_adult: 'false',
+        sort_by: 'popularity.desc',
+        'primary_release_date.gte': minUpcomingDate,
+        'primary_release_date.lte': maxUpcomingDate,
+        page: 1
+      }).catch(() => emptyRes),
       tmdbFetch('/person/popular', { page: 1 }).catch(() => emptyRes),
       tmdbFetch('/person/popular', { page: 2 }).catch(() => emptyRes)
     ]) : [emptyRes, emptyRes, emptyRes];
@@ -153,15 +163,27 @@ async function ensureCatalogInitialized() {
       }
     }
 
-    // Coming Soon shelf (kept separate from verified playable catalog)
+    // Coming Soon shelf (strictly future TMDB releases with active countdown, excluding already-uploaded titles)
+    const nowCutoffMs = Date.now() + 60 * 60 * 1000;
+    const verifiedTmdbMovieIds = new Set(
+      Array.from(store.videosMap.values())
+        .filter(v => v && v.media_type === 'movie' && v.is_verified_playable !== false)
+        .map(v => Number(v.tmdb_id || 0))
+        .filter(Boolean)
+    );
     store.comingSoon = (upcomingMovies.results || [])
-      .filter(r => r.poster_path)
+      .filter(r => {
+        if (!r || !r.poster_path || !r.release_date) return false;
+        if (verifiedTmdbMovieIds.has(Number(r.id))) return false;
+        const ts = Date.parse(`${r.release_date}T00:00:00`);
+        return Number.isFinite(ts) && ts > nowCutoffMs;
+      })
       .slice(0, 14)
       .map(r => ({
         id: r.id,
         title: r.title || 'Upcoming Release',
         poster_url: IMG.poster(r.poster_path, 'w500'),
-        release_date: r.release_date || '2027-01-01',
+        release_date: r.release_date,
         description: r.overview || ''
       }));
 

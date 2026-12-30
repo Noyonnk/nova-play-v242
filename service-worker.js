@@ -1,4 +1,4 @@
-const CACHE = 'nova-play-autostream-v273-upload-sort';
+const CACHE = 'nova-play-autostream-v274-coming-soon';
 const OFFLINE_ASSETS = ['./offline.html', './assets/icon-192.png'];
 
 self.addEventListener('install', (e) => {

@@ -1,4 +1,4 @@
-import { supabase, fetchAllRows } from './supabase.js?v=v273';
+import { supabase, fetchAllRows } from './supabase.js?v=v274';
 window.__novaAppLoaded = true;
 
 function novaSlugify(text) {
@@ -1693,14 +1693,21 @@ async function loadComingSoon() {
       .order('release_date', { ascending: true });
     if (error) throw error;
 
-    const comingRows = (data || []).map(x => ({
-      id: x.id,
-      videoId: null,
-      title: x.title || 'Upcoming Release',
-      poster_url: x.poster_url || '',
-      release_date: x.release_date || '',
-      description: x.description || ''
-    }));
+    const nowMs = Date.now();
+    const comingRows = (data || [])
+      .filter(x => {
+        if (!x || !x.release_date) return true;
+        const ts = Date.parse(`${x.release_date}T00:00:00`);
+        return Number.isFinite(ts) && ts > nowMs;
+      })
+      .map(x => ({
+        id: x.id,
+        videoId: null,
+        title: x.title || 'Upcoming Release',
+        poster_url: x.poster_url || '',
+        release_date: x.release_date || '',
+        description: x.description || ''
+      }));
 
     const seenTitles = new Set(comingRows.map(x => x.title.trim().toLowerCase()));
     videos.filter(v => v.is_coming_soon && !isVideo18Plus(v)).forEach(v => {
