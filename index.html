@@ -635,7 +635,8 @@
 
         <div class="relative">
           <select id="sortSelect" class="bg-black border border-white/25 text-xs font-semibold text-white rounded pl-2.5 pr-7 py-1.5 focus:outline-none focus:border-white appearance-none cursor-pointer">
-            <option value="newest">Suggestions For You (Newest)</option>
+            <option value="newest">Newly Uploaded</option>
+            <option value="release">Latest Release Date</option>
             <option value="popular">Top Trending</option>
             <option value="title">A–Z Title</option>
           </select>
@@ -780,13 +781,13 @@
     try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   }
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v264').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v273').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v158-63-turso')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v273')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/app.js?v=v264"></script>
+<script type="module" src="assets/app.js?v=v273"></script>
 <script type="module" src="assets/maintenance.js?v=v264"></script>
 <script>
   // Self-healing watchdog: if a transient mobile/network drop aborts app.js module load, retry once cleanly
@@ -794,7 +795,7 @@
     if (!window.__novaAppLoaded) {
       var s = document.createElement('script');
       s.type = 'module';
-      s.src = 'assets/app.js?v=v264&retry=' + Date.now();
+      s.src = 'assets/app.js?v=v273&retry=' + Date.now();
       document.body.appendChild(s);
     }
   }, 4500);

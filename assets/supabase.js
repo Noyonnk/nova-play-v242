@@ -46,6 +46,7 @@ function upsertVideo(store, row) {
       is_verified_playable: Boolean(existing.is_verified_playable || row.is_verified_playable),
       has_hindi: Boolean(existing.has_hindi || row.has_hindi),
       has_english: Boolean(existing.has_english || row.has_english),
+      verified_at: row.verified_at || existing.verified_at || '',
       is_temporarily_down: typeof row.is_temporarily_down === 'boolean'
         ? row.is_temporarily_down
         : Boolean(existing.is_temporarily_down)
@@ -100,15 +101,16 @@ function ingestVerifiedCatalogItems(store, items = []) {
     row.is_verified_playable = true;
     row.has_hindi = Boolean(item.has_hindi);
     row.has_english = Boolean(item.has_english);
-    row.verified_at = item.verified_at || '';
+    row.verified_at = item.verified_at || item.updated_at || '';
     row.verified_providers = Array.isArray(item.verified_providers) ? item.verified_providers : [];
     row.is_temporarily_down = Boolean(item.is_temporarily_down);
     row.is_coming_soon = false;
     const before = store.videosMap.size;
     const prev = store.videosMap.get(Number(row.id));
     const prevDown = Boolean(prev?.is_temporarily_down);
+    const prevVerifiedAt = String(prev?.verified_at || '');
     upsertVideo(store, row);
-    if (store.videosMap.size > before || (prev && (!prev.is_verified_playable || prevDown !== row.is_temporarily_down))) {
+    if (store.videosMap.size > before || (prev && (!prev.is_verified_playable || prevDown !== row.is_temporarily_down || prevVerifiedAt !== row.verified_at))) {
       changed++;
     }
   }

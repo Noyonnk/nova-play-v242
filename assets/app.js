@@ -1,4 +1,4 @@
-import { supabase, fetchAllRows } from './supabase.js?v=v264';
+import { supabase, fetchAllRows } from './supabase.js?v=v273';
 window.__novaAppLoaded = true;
 
 function novaSlugify(text) {
@@ -193,6 +193,22 @@ function getVideoYear(v) {
   const m = String(v?.title || '').match(/\b(19\d{2}|20\d{2})\b/);
   if (m) return m[1];
   return getYearFromDate(v?.created_at);
+}
+
+function getVideoUploadTimestamp(v) {
+  const primary = v?.verified_at || v?.updated_at || '';
+  if (primary) {
+    const ts = Date.parse(primary);
+    if (Number.isFinite(ts) && ts > 0) return ts;
+  }
+  const fb = v?.created_at ? Date.parse(v.created_at) : 0;
+  return Number.isFinite(fb) ? fb : 0;
+}
+
+function compareByNewestUpload(a, b) {
+  const diff = getVideoUploadTimestamp(b) - getVideoUploadTimestamp(a);
+  if (diff !== 0) return diff;
+  return (Date.parse(b?.created_at || '') || 0) - (Date.parse(a?.created_at || '') || 0);
 }
 
 function getVideoQuality(v) {
@@ -1085,10 +1101,12 @@ function getFilteredVideos() {
   const sortMode = sortSelect ? sortSelect.value : 'newest';
   if (sortMode === 'popular') {
     filtered.sort((a, b) => Number(b.views_count || 0) - Number(a.views_count || 0));
+  } else if (sortMode === 'release') {
+    filtered.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
   } else if (sortMode === 'title') {
     filtered.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
   } else {
-    filtered.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+    filtered.sort(compareByNewestUpload);
   }
   return filtered;
 }
@@ -1177,7 +1195,7 @@ function syncCatalogFromStore(allVideos, allSeasons = [], refreshRows = false) {
   if (Array.isArray(allVideos) && allVideos.length) {
     videos = allVideos
       .map(v => ({ ...v, is_featured: !!v.is_featured }))
-      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+      .sort(compareByNewestUpload);
     rebuildSlugVideoIndex();
   }
   const rawQuery = (search ? search.value : '').trim();
@@ -1955,7 +1973,7 @@ function getNewArrivals() {
   return videos
     .filter(v => (!isVideo18Plus(v) || unlocked))
     .slice()
-    .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+    .sort(compareByNewestUpload)
     .slice(0, 8);
 }
 
@@ -2021,7 +2039,7 @@ function renderNotifyDropdown() {
     const qTag = getVideoQuality(v);
     const yr = getVideoYear(v);
     const genres = formatVideoGenres(v.category, mType);
-    const timeLabel = formatArrivalTime(v.created_at);
+    const timeLabel = formatArrivalTime(v.verified_at || v.updated_at || v.created_at);
 
     row.innerHTML = `
       <div class="relative w-11 h-14 rounded overflow-hidden bg-surface-container shrink-0 border border-white/10">
@@ -2399,7 +2417,7 @@ async function load(attempt = 0) {
       created_at: effectiveCreatedAt,
       is_featured: !!v.is_featured
     };
-  }).sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+  }).sort(compareByNewestUpload);
   rebuildSlugVideoIndex();
 
   if (filter) {
