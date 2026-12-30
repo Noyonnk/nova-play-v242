@@ -23,8 +23,6 @@ const nowPlayingLogoWrap = $('nowPlayingLogoWrap');
 
 const categoryPillsEl = $('liveCategoryPills');
 const channelsGridEl = $('liveChannelsGrid');
-const guideListEl = $('liveGuideList');
-const channelCountEl = $('liveChannelCount');
 const directoryHeading = $('directoryHeading');
 const directorySub = $('directorySub');
 const directoryShownCount = $('directoryShownCount');
@@ -65,8 +63,7 @@ const STORAGE_LAST = 'nova_livetv_last_v1';
 const STORAGE_VOL = 'nova_livetv_vol_v1';
 
 let allChannels = [];
-let activeCategory = 'All';
-let guideMode = 'all'; // 'all' | 'fav' | 'recent'
+let activeCategory = 'All'; // 'All' | 'Saved' | 'Recent' | category name
 let searchQuery = '';
 let currentChannel = null;
 let currentCandidates = [];
@@ -459,32 +456,30 @@ function playChannel(ch, preferProxy = false) {
     history.replaceState(null, '', nextUrl.toString());
   } catch {}
 
-  renderGuideList();
+  renderCategories();
   renderChannelsGrid();
   playCandidateAt(ch, startIdx, tok);
 }
 
-function getFilteredChannels(ignoreGuideMode = false) {
+function getFilteredChannels() {
   const q = searchQuery.trim().toLowerCase();
   let list = allChannels;
 
-  if (!ignoreGuideMode) {
-    if (guideMode === 'fav') {
-      list = list.filter((ch) => favoriteIds.has(ch.id));
-    } else if (guideMode === 'recent') {
-      const byId = new Map(allChannels.map((c) => [c.id, c]));
-      list = recentIds.map((id) => byId.get(id)).filter(Boolean);
-    }
+  if (activeCategory === 'Saved') {
+    list = allChannels.filter((ch) => favoriteIds.has(ch.id));
+  } else if (activeCategory === 'Recent') {
+    const byId = new Map(allChannels.map((c) => [c.id, c]));
+    list = recentIds.map((id) => byId.get(id)).filter(Boolean);
+  } else if (activeCategory !== 'All') {
+    list = allChannels.filter((ch) => (ch.category || 'Live TV').toLowerCase() === activeCategory.toLowerCase());
   }
 
-  return list.filter((ch) => {
-    const catOk = activeCategory === 'All' || (ch.category || 'Live TV').toLowerCase() === activeCategory.toLowerCase();
-    const qOk = !q ||
-      ch.name.toLowerCase().includes(q) ||
-      (ch.category || '').toLowerCase().includes(q) ||
-      (ch.country || '').toLowerCase().includes(q);
-    return catOk && qOk;
-  });
+  if (!q) return list;
+  return list.filter((ch) =>
+    ch.name.toLowerCase().includes(q) ||
+    (ch.category || '').toLowerCase().includes(q) ||
+    (ch.country || '').toLowerCase().includes(q)
+  );
 }
 
 function getCategoryCounts() {
@@ -500,110 +495,62 @@ function getCategoryCounts() {
 function renderCategories() {
   if (!categoryPillsEl) return;
   const counts = getCategoryCounts();
+  const favCount = allChannels.filter((c) => favoriteIds.has(c.id)).length;
+  const byId = new Set(allChannels.map((c) => c.id));
+  const recCount = recentIds.filter((id) => byId.has(id)).length;
+
   categoryPillsEl.innerHTML = '';
 
-  for (const [cat, cnt] of counts.entries()) {
-    const isAct = activeCategory === cat;
+  const appendTab = (key, label, cnt, iconName = '') => {
+    const isAct = activeCategory === key;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `cat-tab px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-2 shrink-0 ${isAct ? 'active' : ''}`;
-    btn.innerHTML = `<span>${escapeHTML(cat)}</span><span class="text-[10px] px-1.5 py-0.5 rounded ${isAct ? 'bg-black/25 text-white' : 'bg-white/[0.07] text-zinc-400'}">${cnt}</span>`;
+    btn.className = `cat-tab px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 shrink-0 ${isAct ? 'active' : ''}`;
+    const iconHtml = iconName ? `<span class="material-symbols-outlined text-[14px]"${iconName === 'favorite' ? ` style="font-variation-settings:'FILL' ${isAct ? 1 : 0};"` : ''}>${iconName}</span>` : '';
+    btn.innerHTML = `${iconHtml}<span>${escapeHTML(label)}</span><span class="text-[10px] px-1.5 py-0.5 rounded ${isAct ? 'bg-black/25 text-white' : 'bg-white/[0.07] text-zinc-400'}">${cnt}</span>`;
     btn.addEventListener('click', () => {
-      activeCategory = cat;
+      activeCategory = key;
       renderCategories();
-      renderGuideList();
       renderChannelsGrid();
     });
     categoryPillsEl.append(btn);
+  };
+
+  appendTab('All', 'All', allChannels.length);
+  appendTab('Saved', 'Saved', favCount, 'favorite');
+  appendTab('Recent', 'Recent', recCount, 'history');
+
+  for (const [cat, cnt] of counts.entries()) {
+    if (cat === 'All') continue;
+    appendTab(cat, cat, cnt);
   }
-}
-
-function renderGuideList() {
-  if (!guideListEl) return;
-  const list = getFilteredChannels(false);
-  if (channelCountEl) channelCountEl.textContent = String(list.length);
-  guideListEl.innerHTML = '';
-
-  if (!list.length) {
-    const emptyMsg = guideMode === 'fav'
-      ? 'Tap the Favorite button on any channel to pin it here.'
-      : guideMode === 'recent'
-        ? 'Channels you watch will appear here automatically.'
-        : 'No channels match your current filter.';
-    guideListEl.innerHTML = `
-      <div class="p-8 text-center">
-        <span class="material-symbols-outlined text-3xl text-zinc-600 mb-2">tv_off</span>
-        <p class="text-xs font-bold text-zinc-300">No Channels Here</p>
-        <p class="text-[11px] text-zinc-500 mt-1">${escapeHTML(emptyMsg)}</p>
-      </div>
-    `;
-    return;
-  }
-
-  const frag = document.createDocumentFragment();
-  list.forEach((ch, idx) => {
-    const isPlaying = Boolean(currentChannel && currentChannel.id === ch.id);
-    const isFav = favoriteIds.has(ch.id);
-
-    const row = document.createElement('div');
-    row.role = 'button';
-    row.tabIndex = 0;
-    row.className = `guide-row group rounded-lg px-2.5 py-2 flex items-center gap-2.5 cursor-pointer ${isPlaying ? 'active' : ''}`;
-    row.innerHTML = `
-      <div class="w-9 h-9 rounded-lg logo-plate flex items-center justify-center overflow-hidden shrink-0">
-        ${renderLogoHtml(ch, 'w-full h-full object-contain p-1')}
-      </div>
-      <div class="min-w-0 flex-1">
-        <div class="text-xs font-bold ${isPlaying ? 'text-white' : 'text-zinc-200 group-hover:text-white'} truncate">${escapeHTML(ch.name)}</div>
-        <div class="flex items-center gap-1.5 mt-0.5 text-[10px] text-zinc-500">
-          <span class="truncate">${escapeHTML(ch.category || 'Live TV')}</span>
-          ${ch.quality ? `<span class="px-1 py-px rounded bg-white/[0.06] text-zinc-400 font-bold text-[9px] shrink-0">${escapeHTML(ch.quality)}</span>` : ''}
-        </div>
-      </div>
-      <div class="flex items-center gap-1 shrink-0">
-        ${isPlaying ? '<span class="eq-bars mr-1" aria-label="Now Playing"><span></span><span></span><span></span></span>' : ''}
-        <button type="button" data-fav-id="${escapeHTML(ch.id)}" aria-label="Toggle favorite" class="w-7 h-7 rounded-md flex items-center justify-center ${isFav ? 'text-[#E50914]' : 'text-zinc-600 opacity-0 group-hover:opacity-100 hover:text-white'} transition-all">
-          <span class="material-symbols-outlined text-[16px]" style="font-variation-settings:'FILL' ${isFav ? 1 : 0};">favorite</span>
-        </button>
-      </div>
-    `;
-
-    row.addEventListener('click', (e) => {
-      const favBtn = e.target.closest('[data-fav-id]');
-      if (favBtn) {
-        e.stopPropagation();
-        toggleFavorite(ch.id);
-        return;
-      }
-      playChannel(ch, false);
-    });
-    row.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        playChannel(ch, false);
-      }
-    });
-    frag.append(row);
-  });
-
-  guideListEl.append(frag);
 }
 
 function renderChannelsGrid() {
   if (!channelsGridEl) return;
-  const list = getFilteredChannels(true);
+  const list = getFilteredChannels();
 
   if (directoryHeading) {
     directoryHeading.textContent = searchQuery.trim()
       ? `Search Results for "${searchQuery.trim()}"`
-      : (activeCategory === 'All' ? 'All Live Channels' : activeCategory);
+      : activeCategory === 'All'
+        ? 'All Live Channels'
+        : activeCategory === 'Saved'
+          ? 'Saved Channels'
+          : activeCategory === 'Recent'
+            ? 'Recently Watched'
+            : activeCategory;
   }
   if (directorySub) {
-    directorySub.textContent = activeCategory === 'Bangladesh TV'
-      ? 'Live Bangladesh News, Entertainment & National Broadcast Channels'
-      : activeCategory === 'Cricket & Sports'
-        ? 'Live Cricket, Football, Motorsport & International Sports Networks'
-        : 'Live verified streams from Bangladesh, Sports, India & Global networks';
+    directorySub.textContent = activeCategory === 'Saved'
+      ? 'Your pinned favorite live channels'
+      : activeCategory === 'Recent'
+        ? 'Channels you recently watched on this device'
+        : activeCategory === 'Bangladesh TV'
+          ? 'Live Bangladesh News, Entertainment & National Broadcast Channels'
+          : activeCategory === 'Cricket & Sports'
+            ? 'Live Cricket, Football, Motorsport & International Sports Networks'
+            : 'Live verified streams from Bangladesh, Sports, India & Global networks';
   }
   if (directoryShownCount) {
     directoryShownCount.textContent = `${list.length} ${list.length === 1 ? 'channel' : 'channels'}`;
@@ -611,11 +558,21 @@ function renderChannelsGrid() {
 
   channelsGridEl.innerHTML = '';
   if (!list.length) {
+    const emptyTitle = activeCategory === 'Saved'
+      ? 'No Saved Channels Yet'
+      : activeCategory === 'Recent'
+        ? 'No Recently Watched Channels'
+        : 'No Channels Found';
+    const emptyDesc = activeCategory === 'Saved'
+      ? 'Tap the Favorite heart button on any channel to save it here.'
+      : activeCategory === 'Recent'
+        ? 'Channels you watch will appear here automatically.'
+        : 'Try clearing your search filter or selecting another category.';
     channelsGridEl.innerHTML = `
       <div class="col-span-full rounded-xl bg-[#121216] border border-white/[0.08] p-12 text-center">
         <span class="material-symbols-outlined text-4xl text-[#E50914] mb-2">live_tv</span>
-        <p class="text-sm font-headline-md font-bold text-white">No Channels Found</p>
-        <p class="text-xs text-zinc-400 mt-1">Try clearing your search filter or selecting another category.</p>
+        <p class="text-sm font-headline-md font-bold text-white">${escapeHTML(emptyTitle)}</p>
+        <p class="text-xs text-zinc-400 mt-1">${escapeHTML(emptyDesc)}</p>
       </div>
     `;
     return;
@@ -682,7 +639,7 @@ function toggleFavorite(chId) {
   else favoriteIds.add(chId);
   saveFavorites();
   updateFavButtonUi();
-  renderGuideList();
+  renderCategories();
   renderChannelsGrid();
 }
 
@@ -820,12 +777,11 @@ function toggleTheaterMode() {
 }
 if (theaterTopBtn) theaterTopBtn.addEventListener('click', toggleTheaterMode);
 
-// ==================== ACTION DECK & GUIDE EVENTS ====================
+// ==================== ACTION DECK & DIRECTORY EVENTS ====================
 if (searchInput) {
   searchInput.addEventListener('input', () => {
     searchQuery = searchInput.value || '';
     if (searchClearBtn) searchClearBtn.hidden = !searchQuery.trim();
-    renderGuideList();
     renderChannelsGrid();
   });
 }
@@ -834,23 +790,9 @@ if (searchClearBtn) {
     searchQuery = '';
     if (searchInput) searchInput.value = '';
     searchClearBtn.hidden = true;
-    renderGuideList();
     renderChannelsGrid();
   });
 }
-
-document.querySelectorAll('.guide-mode-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    guideMode = btn.dataset.guideMode || 'all';
-    document.querySelectorAll('.guide-mode-btn').forEach((b) => {
-      const act = (b.dataset.guideMode || 'all') === guideMode;
-      b.classList.toggle('bg-[#E50914]', act);
-      b.classList.toggle('text-white', act);
-      b.classList.toggle('text-zinc-400', !act);
-    });
-    renderGuideList();
-  });
-});
 
 if (favToggleBtn) {
   favToggleBtn.addEventListener('click', () => {
@@ -882,7 +824,7 @@ if (overlayProxyBtn) {
 }
 if (overlayNextBtn) {
   overlayNextBtn.addEventListener('click', () => {
-    const list = getFilteredChannels(true);
+    const list = getFilteredChannels();
     if (!list.length) return;
     let curIdx = list.findIndex((c) => currentChannel && c.id === currentChannel.id);
     if (curIdx < 0) curIdx = 0;
@@ -1084,7 +1026,6 @@ async function loadLiveTvConfig(forceRefresh = false) {
   }
 
   renderCategories();
-  renderGuideList();
   renderChannelsGrid();
 
   if (forceRefresh && currentChannel) {

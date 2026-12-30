@@ -135,25 +135,7 @@
 
     /* Theater Mode Layout */
     #broadcastGrid.theater-mode #playerColumn {
-      grid-column: span 12 / span 12;
-    }
-    #broadcastGrid.theater-mode #guideColumn {
-      grid-column: span 12 / span 12;
-      height: auto !important;
-      max-height: 320px;
-    }
-
-    /* Guide Row & Channel Card Active States */
-    .guide-row {
-      border: 1px solid transparent;
-      transition: background-color 0.16s ease, border-color 0.16s ease;
-    }
-    .guide-row:hover {
-      background: rgba(255, 255, 255, 0.06);
-    }
-    .guide-row.active {
-      background: rgba(229, 9, 20, 0.14);
-      border-color: rgba(229, 9, 20, 0.48);
+      max-width: none !important;
     }
 
     .channel-card {
@@ -257,11 +239,9 @@
 <!-- MAIN LIVE TV BROADCAST WORKSPACE -->
 <main class="flex-1 pt-[76px] pb-12 px-3.5 sm:px-6 lg:px-10 max-w-[1560px] mx-auto w-full space-y-6">
 
-  <!-- BROADCAST STAGE + DOCKED CHANNEL GUIDE -->
-  <section id="broadcastGrid" class="grid grid-cols-1 lg:grid-cols-12 gap-4 xl:gap-5 items-stretch">
-
-    <!-- LEFT: BROADCAST PLAYER + ACTION DECK -->
-    <div id="playerColumn" class="lg:col-span-8 flex flex-col gap-3">
+  <!-- FULL-WIDTH CINEMA BROADCAST STAGE -->
+  <section id="broadcastGrid" class="w-full">
+    <div id="playerColumn" class="w-full max-w-[1140px] mx-auto flex flex-col gap-3 transition-[max-width] duration-200">
       <div id="livePlayerWrap" class="relative w-full aspect-video rounded-xl overflow-hidden bg-black border border-white/10 shadow-[0_24px_70px_rgba(0,0,0,0.85)] select-none">
         <!-- Native HLS Video Element -->
         <video id="liveVideoEl" class="w-full h-full object-contain bg-black" playsinline autoplay></video>
@@ -389,51 +369,25 @@
         </div>
       </div>
     </div>
-
-    <!-- RIGHT: DOCKED LIVE CHANNEL GUIDE SIDEBAR -->
-    <aside id="guideColumn" class="lg:col-span-4 rounded-xl bg-[#121216] border border-white/[0.08] flex flex-col overflow-hidden max-h-[420px] lg:max-h-[590px]">
-      <!-- Guide Header + Mode Switch -->
-      <div class="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="w-2 h-2 rounded-full bg-[#E50914] live-dot shrink-0"></span>
-          <h2 class="text-xs font-headline-md font-extrabold uppercase tracking-[0.12em] text-white whitespace-nowrap"><span class="hidden sm:inline">Channel </span>Guide</h2>
-          <span id="liveChannelCount" class="px-2 py-0.5 rounded bg-white/[0.07] text-zinc-300 text-[10px] font-bold shrink-0">0</span>
-        </div>
-
-        <div class="inline-flex rounded-lg bg-black/50 p-0.5 border border-white/[0.08] shrink-0">
-          <button type="button" data-guide-mode="all" class="guide-mode-btn px-2.5 py-1 rounded-md text-[11px] font-bold bg-[#E50914] text-white transition-colors">All</button>
-          <button type="button" data-guide-mode="fav" class="guide-mode-btn px-2.5 py-1 rounded-md text-[11px] font-bold text-zinc-400 hover:text-white transition-colors">Saved</button>
-          <button type="button" data-guide-mode="recent" class="guide-mode-btn px-2.5 py-1 rounded-md text-[11px] font-bold text-zinc-400 hover:text-white transition-colors">Recent</button>
-        </div>
-      </div>
-
-      <!-- Docked Scrollable Live Channel List -->
-      <div id="liveGuideList" class="flex-1 overflow-y-auto guide-scroll p-2 space-y-1"></div>
-
-      <!-- Subtle Guide Footer -->
-      <div class="px-3.5 py-2 border-t border-white/[0.06] bg-black/30 flex items-center justify-between text-[10px] text-zinc-500 shrink-0">
-        <span>Auto-synced Live Feeds</span>
-        <button id="liveSyncSourcesBtn" type="button" class="inline-flex items-center gap-1 text-zinc-400 hover:text-white font-semibold transition-colors">
-          <span class="material-symbols-outlined text-[13px]">sync</span>
-          <span id="liveSyncLabel">Refresh Feeds</span>
-        </button>
-      </div>
-    </aside>
   </section>
 
   <!-- CATEGORY FILTER BAR + FULL CHANNEL DIRECTORY -->
   <section class="space-y-4">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 id="directoryHeading" class="text-lg sm:text-xl font-headline-md font-extrabold text-white tracking-tight">All Live Channels</h2>
         <p id="directorySub" class="text-xs text-zinc-400 mt-0.5">Live verified streams from Bangladesh, Sports, India &amp; Global networks</p>
       </div>
-      <div class="flex items-center gap-2 text-xs text-zinc-400">
+      <div class="flex items-center gap-2.5 text-xs text-zinc-400">
         <span id="directoryShownCount" class="font-semibold text-zinc-300">0 channels</span>
+        <button id="liveSyncSourcesBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/10 border border-white/[0.08] text-zinc-300 hover:text-white text-[11px] font-semibold transition-colors">
+          <span class="material-symbols-outlined text-[14px]">sync</span>
+          <span id="liveSyncLabel">Refresh Feeds</span>
+        </button>
       </div>
     </div>
 
-    <!-- Horizontal Category Tabs -->
+    <!-- Horizontal Category & Saved/Recent Tabs -->
     <div id="liveCategoryPills" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
 
     <!-- Responsive Channel Directory Grid -->
@@ -457,7 +411,7 @@
   </a>
 </nav>
 
-<script type="module" src="assets/livetv.js?v=v271"></script>
-<script type="module" src="assets/maintenance.js?v=v271"></script>
+<script type="module" src="assets/livetv.js?v=v272"></script>
+<script type="module" src="assets/maintenance.js?v=v272"></script>
 </body>
 </html>
