@@ -17,6 +17,7 @@ import {
   resolveDesiHindiStream
 } from './backup_hub.mjs';
 import { createDeadLinkScanner, extractUrlExpiryEpochSec } from './dead_link_scanner.mjs';
+import { createLiveTvAutoHeal } from './livetv_autoheal.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.dirname(__filename);
@@ -4595,105 +4596,66 @@ const deadLinkScanner = createDeadLinkScanner({
   }
 });
 
-let liveTvCatalogMem = { mtimeMs: 0, base: null, famelackSyncTs: 0, famelackSyncing: false, famelackOverlay: null, rawBuf: null, gzBuf: null };
-
-function loadBaseLiveTvCatalog() {
-  const filePath = path.join(ROOT, 'data', 'livetv_channels.json');
-  try {
-    const st = fs.statSync(filePath);
-    if (liveTvCatalogMem.base && liveTvCatalogMem.mtimeMs === st.mtimeMs) {
-      return liveTvCatalogMem.base;
-    }
-    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    liveTvCatalogMem.base = parsed;
-    liveTvCatalogMem.mtimeMs = st.mtimeMs;
-    liveTvCatalogMem.rawBuf = null;
-    liveTvCatalogMem.gzBuf = null;
-    return parsed;
-  } catch {
-    return { version: 'v270', updatedAt: new Date().toISOString(), sources: ['Famelack', 'FreeTVGarden', 'Curated'], count: 0, channels: [] };
-  }
-}
-
-async function syncFamelackLiveOverlay() {
-  if (liveTvCatalogMem.famelackSyncing) return;
-  liveTvCatalogMem.famelackSyncing = true;
-  try {
-    const resp = await fetch('https://data.famelack.com/v2/tv/countries/bd.json', {
-      headers: { 'User-Agent': UA, Accept: 'application/json' },
-      signal: AbortSignal.timeout(5500)
-    });
-    if (!resp.ok) return;
-    const list = await resp.json();
-    if (!Array.isArray(list)) return;
-    const map = new Map();
-    for (const item of list) {
-      const key = String(item?.name || '').trim().toLowerCase();
-      if (!key) continue;
-      const yt = Array.isArray(item?.sources?.youtube) ? item.sources.youtube.find(u => /^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\//i.test(String(u || ''))) : '';
-      const hls = Array.isArray(item?.sources?.streams) ? item.sources.streams.map(s => String(s?.url || '').trim()).filter(u => /^https?:\/\//i.test(u)) : [];
-      map.set(key, { yt: yt || '', hls });
-    }
-    if (map.size > 0) {
-      liveTvCatalogMem.famelackOverlay = map;
-      liveTvCatalogMem.famelackSyncTs = Date.now();
-      liveTvCatalogMem.rawBuf = null;
-      liveTvCatalogMem.gzBuf = null;
-    }
-  } catch {
-    // Non-fatal: keep existing verified base catalog
-  } finally {
-    liveTvCatalogMem.famelackSyncing = false;
-  }
-}
+const liveTvAutoHeal = createLiveTvAutoHeal({
+  basePath: path.join(ROOT, 'data', 'livetv_channels.json'),
+  statePath: path.join(ROOT, 'data', 'livetv_healed_state.json'),
+  ua: UA
+});
 
 async function handleLiveTvCatalog(req, res, searchParams) {
   const forceRefresh = searchParams.get('refresh') === '1';
-  const base = loadBaseLiveTvCatalog();
-  const stale = !liveTvCatalogMem.famelackSyncTs || (Date.now() - liveTvCatalogMem.famelackSyncTs > 30 * 60 * 1000);
   if (forceRefresh) {
-    await syncFamelackLiveOverlay();
-  } else if (stale) {
-    syncFamelackLiveOverlay().catch(() => {});
+    await liveTvAutoHeal.syncFamelackBangladesh();
+    const st = liveTvAutoHeal.getStatus();
+    const staleFull = !st.lastScanAt || (Date.now() - Date.parse(st.lastScanAt) > 20 * 60 * 1000);
+    if (!st.running && staleFull) {
+      liveTvAutoHeal.runFullAutoHeal({ reason: 'refresh_button' }).catch(() => {});
+    }
   }
-
-  if (!liveTvCatalogMem.rawBuf || !liveTvCatalogMem.gzBuf) {
-    const overlay = liveTvCatalogMem.famelackOverlay;
-    const channels = (Array.isArray(base.channels) ? base.channels : []).map((ch) => {
-      if (!overlay || !ch.famelackName) return ch;
-      const hit = overlay.get(String(ch.famelackName).trim().toLowerCase());
-      if (!hit) return ch;
-      if (ch.type === 'youtube' && hit.yt && hit.yt !== ch.url) {
-        return { ...ch, url: hit.yt };
-      }
-      if (ch.type === 'hls' && hit.yt) {
-        const nextBackups = (Array.isArray(ch.backups) ? ch.backups : []).filter(u => !/youtube(?:-nocookie)?\.com\/embed\//i.test(u));
-        nextBackups.push(hit.yt);
-        return { ...ch, backups: nextBackups };
-      }
-      return ch;
-    });
-    const payload = {
-      ok: true,
-      version: base.version || 'v270',
-      updatedAt: base.updatedAt || new Date().toISOString(),
-      famelackSyncedAt: liveTvCatalogMem.famelackSyncTs ? new Date(liveTvCatalogMem.famelackSyncTs).toISOString() : null,
-      sources: base.sources || ['Famelack', 'FreeTVGarden', 'Curated'],
-      count: channels.length,
-      channels
-    };
-    liveTvCatalogMem.rawBuf = Buffer.from(JSON.stringify(payload), 'utf8');
-    liveTvCatalogMem.gzBuf = zlib.gzipSync(liveTvCatalogMem.rawBuf, { level: 5 });
-  }
-
+  const { rawBuf, gzBuf } = liveTvAutoHeal.getCatalogPayloadBuffers();
   return sendGzippableBuffer(
     req,
     res,
     200,
     'application/json; charset=utf-8',
-    liveTvCatalogMem.rawBuf,
-    liveTvCatalogMem.gzBuf,
+    rawBuf,
+    gzBuf,
     'public, max-age=120'
+  );
+}
+
+async function handleLiveTvAutoHealStatus(req, res) {
+  const body = JSON.stringify({ ok: true, ...liveTvAutoHeal.getStatus() }, null, 2);
+  return sendBuffer(req, res, 200, 'application/json; charset=utf-8', Buffer.from(body, 'utf8'));
+}
+
+async function handleLiveTvAutoHealRun(req, res, searchParams) {
+  const wait = searchParams.get('wait') === '1';
+  if (wait) {
+    const result = await liveTvAutoHeal.runFullAutoHeal({ reason: 'manual_api' });
+    return sendBuffer(
+      req,
+      res,
+      200,
+      'application/json; charset=utf-8',
+      Buffer.from(JSON.stringify({ ...result, status: liveTvAutoHeal.getStatus() }, null, 2), 'utf8')
+    );
+  }
+  const current = liveTvAutoHeal.getStatus();
+  if (!current.running) {
+    liveTvAutoHeal.runFullAutoHeal({ reason: 'manual_api' }).catch(() => {});
+  }
+  return sendBuffer(
+    req,
+    res,
+    200,
+    'application/json; charset=utf-8',
+    Buffer.from(JSON.stringify({
+      ok: true,
+      started: !current.running,
+      alreadyRunning: current.running,
+      status: liveTvAutoHeal.getStatus()
+    }, null, 2), 'utf8')
   );
 }
 
@@ -4900,6 +4862,10 @@ const server = http.createServer(async (req, res) => {
       await handleHlsProxy(req, res, parsedUrl.searchParams, false, rawRel);
     } else if (rawRel === 'api/livetv-catalog') {
       await handleLiveTvCatalog(req, res, parsedUrl.searchParams);
+    } else if (rawRel === 'api/livetv-autoheal/status') {
+      await handleLiveTvAutoHealStatus(req, res);
+    } else if (rawRel === 'api/livetv-autoheal/run') {
+      await handleLiveTvAutoHealRun(req, res, parsedUrl.searchParams);
     } else if (rawRel === 'api/livetv-proxy' || rawRel.startsWith('api/livetv-proxy/')) {
       await handleHlsProxy(req, res, parsedUrl.searchParams, true, rawRel);
     } else if (rawRel === 'api/media-proxy' || rawRel.startsWith('api/media-proxy/')) {
@@ -4923,6 +4889,7 @@ process.on('unhandledRejection', (err) => {
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`NOVA PLAY v158 WORKING-SOURCE-FIRST AUTO-STREAM server running at http://0.0.0.0:${PORT}/`);
   deadLinkScanner.startScheduler();
+  liveTvAutoHeal.startScheduler();
   // Built-in 5-min provider health & 30-min auto-upload watchdog while container is awake
   setInterval(() => {
     liveCatalog.refreshProviderHealth().catch(() => {});
