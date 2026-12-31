@@ -1,4 +1,4 @@
-const CACHE = 'nova-play-autostream-v274-coming-soon';
+const CACHE = 'nova-play-autostream-v275-fast';
 const OFFLINE_ASSETS = ['./offline.html', './assets/icon-192.png'];
 
 self.addEventListener('install', (e) => {
@@ -30,8 +30,8 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Versioned static assets (/assets/*.js?v=..., images) -> Cache-First for instant 10ms reloads on Bot-Keep
-  if (u.pathname.startsWith('/assets/') && (u.searchParams.has('v') || /\.(png|jpg|jpeg|webp|svg|woff2?)$/i.test(u.pathname))) {
+  // Versioned static assets (/assets/*.js?v=..., *.css?v=..., images) -> Cache-First for instant reloads
+  if (u.pathname.startsWith('/assets/') && (u.searchParams.has('v') || /\.(css|png|jpg|jpeg|webp|svg|woff2?)$/i.test(u.pathname))) {
     e.respondWith(
       caches.open(CACHE).then((cache) =>
         cache.match(e.request).then((cached) => {

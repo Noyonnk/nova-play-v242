@@ -1865,6 +1865,34 @@ function handleSitemapXml(req, res) {
   return sendBuffer(req, res, 200, 'application/xml; charset=utf-8', Buffer.from(xml, 'utf8'));
 }
 
+const STATIC_COMPRESSIBLE_EXTS = new Set([
+  '.js', '.mjs', '.css', '.html', '.json', '.svg', '.webmanifest', '.m3u', '.txt', '.xml'
+]);
+const STATIC_MEDIA_CACHE_EXTS = new Set([
+  '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.svg', '.woff', '.woff2'
+]);
+const staticFileCache = new Map(); // fullPath -> { mtimeMs, size, rawBuf, gzBuf, etag }
+
+function getCachedStaticAsset(fullPath, ext) {
+  const st = fs.statSync(fullPath);
+  const hit = staticFileCache.get(fullPath);
+  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
+    return hit;
+  }
+  const rawBuf = fs.readFileSync(fullPath);
+  const gzBuf = (STATIC_COMPRESSIBLE_EXTS.has(ext) && rawBuf.length >= 1024)
+    ? zlib.gzipSync(rawBuf, { level: 6 })
+    : null;
+  const etag = `W/"${st.size.toString(16)}-${Math.trunc(st.mtimeMs).toString(16)}"`;
+  const entry = { mtimeMs: st.mtimeMs, size: st.size, rawBuf, gzBuf, etag };
+  if (staticFileCache.size > 100) {
+    const oldest = staticFileCache.keys().next().value;
+    if (oldest) staticFileCache.delete(oldest);
+  }
+  staticFileCache.set(fullPath, entry);
+  return entry;
+}
+
 async function handleStatic(req, res, rawRel, searchParams) {
   let relPath = rawRel || 'index.html';
   let injectBase = false;
@@ -1916,28 +1944,56 @@ async function handleStatic(req, res, rawRel, searchParams) {
   const ext = path.extname(fullPath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
 
-  let body;
   const isDetailsWatchPage = ext === '.html' && (Boolean(watchSlug) || relPath === 'details.html');
   if ((injectBase || isDetailsWatchPage) && ext === '.html') {
-    let htmlText = fs.readFileSync(fullPath, 'utf8');
+    const cached = getCachedStaticAsset(fullPath, ext);
+    let htmlText = cached.rawBuf.toString('utf8');
     if (injectBase && !/<base /i.test(htmlText)) {
       htmlText = htmlText.replace(/<head([^>]*)>/i, '<head$1><base href="/">');
     }
     if (isDetailsWatchPage && (watchSlug || searchParams?.get?.('id'))) {
       try {
-        const meta = await resolveWatchOgMeta(watchSlug, searchParams);
-        const seo = buildWatchSeoHeadTags(meta, getRequestOrigin(req));
+        const ua = String(req.headers['user-agent'] || '');
+        const isSocialBot = /facebookexternalhit|WhatsApp|TelegramBot|Twitterbot|Discordbot|Slackbot|LinkedInBot|Googlebot/i.test(ua);
+        const ogPromise = resolveWatchOgMeta(watchSlug, searchParams);
+        const meta = isSocialBot
+          ? await ogPromise
+          : await Promise.race([ogPromise, new Promise((r) => setTimeout(() => r(null), 350))]);
+        const seo = meta ? buildWatchSeoHeadTags(meta, getRequestOrigin(req)) : null;
         if (seo && seo.tagsHtml) {
           htmlText = htmlText.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtmlAttr(seo.pageTitle)}</title>\n  ${seo.tagsHtml}`);
         }
       } catch {}
     }
-    body = Buffer.from(htmlText, 'utf8');
-  } else {
-    body = fs.readFileSync(fullPath);
+    const rawBuf = Buffer.from(htmlText, 'utf8');
+    const acceptEnc = String(req.headers['accept-encoding'] || '').toLowerCase();
+    const gzBuf = acceptEnc.includes('gzip') ? zlib.gzipSync(rawBuf, { level: 5 }) : null;
+    return sendGzippableBuffer(req, res, 200, contentType, rawBuf, gzBuf, 'no-cache, must-revalidate');
   }
 
-  sendBuffer(req, res, 200, contentType, body);
+  const cached = getCachedStaticAsset(fullPath, ext);
+  const isSw = relNormalized.toLowerCase() === 'service-worker.js';
+  const hasVersionParam = Boolean(searchParams && searchParams.has('v'));
+  let cacheControl = 'no-cache, must-revalidate';
+  if (isSw) {
+    cacheControl = 'no-cache, must-revalidate';
+  } else if (hasVersionParam && (ext === '.js' || ext === '.css' || STATIC_MEDIA_CACHE_EXTS.has(ext) || ext === '.webmanifest')) {
+    cacheControl = 'public, max-age=31536000, immutable';
+  } else if (STATIC_MEDIA_CACHE_EXTS.has(ext)) {
+    cacheControl = 'public, max-age=86400, stale-while-revalidate=604800';
+  } else if (ext === '.js' || ext === '.css') {
+    cacheControl = 'public, max-age=3600, stale-while-revalidate=86400';
+  }
+
+  res.setHeader('ETag', cached.etag);
+  if (String(req.headers['if-none-match'] || '').trim() === cached.etag) {
+    res.setHeader('Cache-Control', cacheControl);
+    res.statusCode = 304;
+    res.end();
+    return;
+  }
+
+  return sendGzippableBuffer(req, res, 200, contentType, cached.rawBuf, cached.gzBuf, cacheControl);
 }
 
 async function handlePromoxProxy(req, res, searchParams) {
@@ -4749,7 +4805,7 @@ async function handleSubFile(req, res, searchParams) {
   }
 }
 
-let catalogHttpCache = { key: '', raw: null, gz: null };
+let catalogHttpCache = { key: '', etag: '', raw: null, gz: null };
 
 function sendCatalogJson(req, res, data) {
   const st = data?.stats || {};
@@ -4757,10 +4813,19 @@ function sendCatalogJson(req, res, data) {
   if (catalogHttpCache.key !== cacheKey || !catalogHttpCache.raw) {
     const raw = Buffer.from(JSON.stringify({ ok: true, ...data }), 'utf8');
     const gz = zlib.gzipSync(raw, { level: 6 });
-    catalogHttpCache = { key: cacheKey, raw, gz };
+    const etag = `W/"cat-${st.totalVerified || 0}-${Buffer.from(cacheKey).toString('base64url').slice(0, 18)}"`;
+    catalogHttpCache = { key: cacheKey, etag, raw, gz };
+  }
+  const cacheControl = 'public, max-age=10, stale-while-revalidate=60';
+  res.setHeader('Cache-Control', cacheControl);
+  res.setHeader('ETag', catalogHttpCache.etag);
+  res.setHeader('Vary', 'Accept-Encoding');
+  if (String(req.headers['if-none-match'] || '').trim() === catalogHttpCache.etag) {
+    res.statusCode = 304;
+    res.end();
+    return;
   }
   const acceptEnc = String(req.headers['accept-encoding'] || '').toLowerCase();
-  res.setHeader('Vary', 'Accept-Encoding');
   if (acceptEnc.includes('gzip')) {
     res.setHeader('Content-Encoding', 'gzip');
     return sendBuffer(req, res, 200, 'application/json; charset=utf-8', catalogHttpCache.gz);

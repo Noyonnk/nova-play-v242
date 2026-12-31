@@ -1,5 +1,5 @@
 // NOVA PLAY — Global maintenance protection for every public page.
-import { supabase } from './supabase.js?v=v264';
+import { supabase } from './supabase.js?v=v275';
 
 const ADMIN_EMAILS = ['noyon.me2022@gmail.com', 'eth.noyon@gmail.com'];
 const SETTINGS_KEY = 'nova_global_maintenance_checked';

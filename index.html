@@ -100,82 +100,13 @@
   <!-- Google Fonts: Outfit & Manrope -->
   <link href="https://fonts.googleapis.com" rel="preconnect">
   <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+  <link href="https://image.tmdb.org" rel="preconnect" crossorigin>
+  <link href="https://api.themoviedb.org" rel="preconnect" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&amp;family=Manrope:wght@400;500;600;700;800&amp;family=Outfit:wght@500;600;700;800;900&amp;display=swap" rel="stylesheet">
   <!-- Material Symbols Outlined -->
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL@24,400,0..1&amp;display=swap" rel="stylesheet">
   <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-  <script id="tailwind-config">
-    tailwind.config = {
-      darkMode: "class",
-      theme: {
-        extend: {
-          "colors": {
-            "on-error": "#ffffff",
-            "tertiary": "#ffd2da",
-            "error-container": "#8c0009",
-            "on-tertiary-fixed": "#3f0019",
-            "primary-fixed": "#ffd6d8",
-            "surface-container-highest": "#333333",
-            "inverse-primary": "#E50914",
-            "on-secondary-container": "#ffffff",
-            "on-secondary-fixed-variant": "#b81d24",
-            "surface-tint": "#E50914",
-            "on-background": "#ffffff",
-            "primary-fixed-dim": "#ff4d57",
-            "on-tertiary": "#66002c",
-            "secondary-container": "#b81d24",
-            "on-secondary": "#ffffff",
-            "surface": "#141414",
-            "on-tertiary-container": "#9e0049",
-            "on-primary-fixed-variant": "#8c0009",
-            "surface-variant": "#262626",
-            "surface-container-low": "#181818",
-            "surface-dim": "#0b0b0b",
-            "surface-bright": "#3a3a3a",
-            "secondary": "#e5e5e5",
-            "inverse-surface": "#ffffff",
-            "on-primary": "#ffffff",
-            "on-primary-fixed": "#ffffff",
-            "surface-container-lowest": "#0a0a0a",
-            "tertiary-fixed": "#ffd9e0",
-            "secondary-fixed": "#ffe5e7",
-            "outline-variant": "#333333",
-            "on-primary-container": "#ffffff",
-            "on-secondary-fixed": "#2a0004",
-            "on-surface": "#ffffff",
-            "tertiary-container": "#ff4d57",
-            "primary-container": "#E50914",
-            "primary": "#ff1f2d",
-            "background": "#141414",
-            "on-tertiary-fixed-variant": "#8f0041",
-            "inverse-on-surface": "#141414",
-            "surface-container-high": "#242424",
-            "tertiary-fixed-dim": "#ffb1c3",
-            "error": "#ff4d4d",
-            "surface-container": "#1c1c1c",
-            "secondary-fixed-dim": "#ffb3b8",
-            "on-surface-variant": "#b3b3b3",
-            "outline": "#808080",
-            "on-error-container": "#ffdad6"
-          },
-          "fontFamily": {
-            "novaplay-display": ["'Bebas Neue'", "Outfit", "sans-serif"],
-            "netflix-display": ["'Bebas Neue'", "Outfit", "sans-serif"],
-            "label-md": ["Outfit", "sans-serif"],
-            "headline-md": ["Outfit", "sans-serif"],
-            "badge-sm": ["Outfit", "sans-serif"],
-            "body-sm": ["Manrope", "sans-serif"],
-            "headline-lg": ["Outfit", "sans-serif"],
-            "body-lg": ["Manrope", "sans-serif"],
-            "body-md": ["Manrope", "sans-serif"],
-            "display-xl": ["Outfit", "sans-serif"],
-            "title-sm": ["Outfit", "sans-serif"]
-          }
-        }
-      }
-    }
-  </script>
+  <link rel="stylesheet" href="assets/tailwind.min.css?v=v275">
   <style>
     [hidden] { display: none !important; }
     .material-symbols-outlined {
@@ -781,21 +712,21 @@
     try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   }
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v274').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v275').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v274')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v275')) caches.delete(k); }));
   }
 </script>
-<script type="module" src="assets/app.js?v=v274"></script>
-<script type="module" src="assets/maintenance.js?v=v264"></script>
+<script type="module" src="assets/app.js?v=v275"></script>
+<script type="module" src="assets/maintenance.js?v=v275"></script>
 <script>
   // Self-healing watchdog: if a transient mobile/network drop aborts app.js module load, retry once cleanly
   setTimeout(function() {
     if (!window.__novaAppLoaded) {
       var s = document.createElement('script');
       s.type = 'module';
-      s.src = 'assets/app.js?v=v274&retry=' + Date.now();
+      s.src = 'assets/app.js?v=v275&retry=' + Date.now();
       document.body.appendChild(s);
     }
   }, 4500);

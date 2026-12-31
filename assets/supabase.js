@@ -117,35 +117,181 @@ function ingestVerifiedCatalogItems(store, items = []) {
   return changed;
 }
 
+const CATALOG_SNAP_KEY = 'nova_verified_catalog_snap_v1';
+const CATALOG_SNAP_MAX_AGE_MS = 30 * 60 * 1000;
+
+function readCatalogSnapshot() {
+  try {
+    const raw = localStorage.getItem(CATALOG_SNAP_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.items) || !parsed.items.length) return null;
+    if (Date.now() - Number(parsed.ts || 0) > CATALOG_SNAP_MAX_AGE_MS) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCatalogSnapshot(items, stats) {
+  try {
+    if (!Array.isArray(items) || !items.length) return;
+    localStorage.setItem(CATALOG_SNAP_KEY, JSON.stringify({
+      ts: Date.now(),
+      items,
+      stats: stats || null
+    }));
+  } catch {}
+}
+
+let comingSoonPromise = null;
+function ensureComingSoonLoaded(store) {
+  if (store.comingSoonLoaded) return Promise.resolve(store.comingSoon);
+  if (comingSoonPromise) return comingSoonPromise;
+  comingSoonPromise = (async () => {
+    try {
+      if (store.videosMap.size === 0) {
+        store.comingSoon = [];
+        store.comingSoonLoaded = true;
+        return store.comingSoon;
+      }
+      const pad2 = n => String(n).padStart(2, '0');
+      const toLocalIsoDate = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+      const minUpcomingDate = toLocalIsoDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
+      const maxUpcomingDate = toLocalIsoDate(new Date(Date.now() + 240 * 24 * 60 * 60 * 1000));
+      const upcomingMovies = await tmdbFetch('/discover/movie', {
+        include_adult: 'false',
+        sort_by: 'popularity.desc',
+        'primary_release_date.gte': minUpcomingDate,
+        'primary_release_date.lte': maxUpcomingDate,
+        page: 1
+      }).catch(() => ({ results: [] }));
+
+      const nowCutoffMs = Date.now() + 60 * 60 * 1000;
+      const verifiedTmdbMovieIds = new Set(
+        Array.from(store.videosMap.values())
+          .filter(v => v && v.media_type === 'movie' && v.is_verified_playable !== false)
+          .map(v => Number(v.tmdb_id || 0))
+          .filter(Boolean)
+      );
+      store.comingSoon = (upcomingMovies.results || [])
+        .filter(r => {
+          if (!r || !r.poster_path || !r.release_date) return false;
+          if (verifiedTmdbMovieIds.has(Number(r.id))) return false;
+          const ts = Date.parse(`${r.release_date}T00:00:00`);
+          return Number.isFinite(ts) && ts > nowCutoffMs;
+        })
+        .slice(0, 14)
+        .map(r => ({
+          id: r.id,
+          title: r.title || 'Upcoming Release',
+          poster_url: IMG.poster(r.poster_path, 'w500'),
+          release_date: r.release_date,
+          description: r.overview || ''
+        }));
+      store.comingSoonLoaded = true;
+    } catch {
+      store.comingSoon = [];
+    } finally {
+      comingSoonPromise = null;
+    }
+    return store.comingSoon;
+  })();
+  return comingSoonPromise;
+}
+
+let popularActorsPromise = null;
+function ensurePopularActorsLoaded(store) {
+  if (store.popularActorsLoaded) return Promise.resolve();
+  if (popularActorsPromise) return popularActorsPromise;
+  popularActorsPromise = (async () => {
+    try {
+      if (store.videosMap.size === 0) {
+        store.popularActorsLoaded = true;
+        return;
+      }
+      const emptyRes = { results: [] };
+      const [peopleP1, peopleP2] = await Promise.all([
+        tmdbFetch('/person/popular', { page: 1 }).catch(() => emptyRes),
+        tmdbFetch('/person/popular', { page: 2 }).catch(() => emptyRes)
+      ]);
+      [...(peopleP1.results || []), ...(peopleP2.results || [])].forEach(p => {
+        const aRow = tmdbPersonToActorRow(p);
+        if (aRow) upsertActor(store, aRow, p.known_for || [], false);
+      });
+      store.popularActorsLoaded = true;
+    } catch {} finally {
+      popularActorsPromise = null;
+    }
+  })();
+  return popularActorsPromise;
+}
+
+const catalogRefreshCallbacks = new Set();
+
+async function refreshVerifiedCatalogFromServer(store) {
+  try {
+    const r = await fetch('/api/verified-catalog', { cache: 'no-cache' });
+    if (!r.ok) return 0;
+    const data = await r.json();
+    if (!data?.ok || !Array.isArray(data.items)) return 0;
+    writeCatalogSnapshot(data.items, data.stats);
+    store.liveStats = data.stats || store.liveStats;
+    const prevCount = store.videosMap.size;
+    // Also remove any items deleted from Turso so snapshot never keeps stale deleted rows
+    const freshVids = new Set();
+    for (const item of data.items) {
+      if (!item || !item.id) continue;
+      const mt = item.media_type === 'tv' ? 'tv' : 'movie';
+      freshVids.add(mt === 'tv' ? 200000000 + Number(item.id) : 100000000 + Number(item.id));
+    }
+    let removed = 0;
+    for (const [k, val] of Array.from(store.videosMap.entries())) {
+      if (val && val.is_verified_playable && !freshVids.has(k)) {
+        store.videosMap.delete(k);
+        removed++;
+      }
+    }
+    const changed = ingestVerifiedCatalogItems(store, data.items) + removed;
+    if ((changed > 0 || store.videosMap.size !== prevCount) && catalogRefreshCallbacks.size > 0) {
+      const allVids = Array.from(store.videosMap.values());
+      const allSeasons = Array.from(store.seasonsMap.values()).flat();
+      for (const cb of catalogRefreshCallbacks) {
+        try { cb(allVids, allSeasons); } catch {}
+      }
+    }
+    return changed;
+  } catch {
+    return 0;
+  }
+}
+
 async function ensureCatalogInitialized() {
   const store = getSharedStore();
   if (store.initialized) return store;
   if (store.initPromise) return store.initPromise;
 
   store.initPromise = (async () => {
-    const verifiedRes = await fetch('/api/verified-catalog', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
-    // Empty Turso catalog => no TMDB-only shelves (Coming Soon / Actors) until titles are imported
-    const catalogHasItems = !!(verifiedRes && Array.isArray(verifiedRes.items) && verifiedRes.items.length > 0);
-    const emptyRes = { results: [] };
-    const pad2 = n => String(n).padStart(2, '0');
-    const toLocalIsoDate = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-    const minUpcomingDate = toLocalIsoDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
-    const maxUpcomingDate = toLocalIsoDate(new Date(Date.now() + 240 * 24 * 60 * 60 * 1000));
-    const [upcomingMovies, peopleP1, peopleP2] = catalogHasItems ? await Promise.all([
-      tmdbFetch('/discover/movie', {
-        include_adult: 'false',
-        sort_by: 'popularity.desc',
-        'primary_release_date.gte': minUpcomingDate,
-        'primary_release_date.lte': maxUpcomingDate,
-        page: 1
-      }).catch(() => emptyRes),
-      tmdbFetch('/person/popular', { page: 1 }).catch(() => emptyRes),
-      tmdbFetch('/person/popular', { page: 2 }).catch(() => emptyRes)
-    ]) : [emptyRes, emptyRes, emptyRes];
+    // Instant First Paint: if we have a recent localStorage snapshot, hydrate in <5ms and refresh silently in background!
+    const snap = readCatalogSnapshot();
+    if (snap && Array.isArray(snap.items) && snap.items.length > 0) {
+      ingestVerifiedCatalogItems(store, snap.items);
+      store.liveStats = snap.stats || null;
+      store.initialized = true;
+      store.hydratedFromSnapshot = true;
+      // Silent background refresh right away so any new uploads appear within ~200ms without blocking initial render
+      refreshVerifiedCatalogFromServer(store).catch(() => {});
+      // Warm actors lazily in the background (non-blocking)
+      setTimeout(() => { ensurePopularActorsLoaded(store).catch(() => {}); }, 1200);
+      return store;
+    }
 
+    const verifiedRes = await fetch('/api/verified-catalog', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
     if (verifiedRes && Array.isArray(verifiedRes.items)) {
-      // Turso catalog only: an empty catalog stays empty (no TMDB popular fallback)
-      if (verifiedRes.items.length > 0) ingestVerifiedCatalogItems(store, verifiedRes.items);
+      if (verifiedRes.items.length > 0) {
+        ingestVerifiedCatalogItems(store, verifiedRes.items);
+        writeCatalogSnapshot(verifiedRes.items, verifiedRes.stats);
+      }
       store.liveStats = verifiedRes.stats || null;
     } else {
       // Emergency fallback if /api/verified-catalog isn't present (e.g. legacy Windows server.ps1)
@@ -163,37 +309,9 @@ async function ensureCatalogInitialized() {
       }
     }
 
-    // Coming Soon shelf (strictly future TMDB releases with active countdown, excluding already-uploaded titles)
-    const nowCutoffMs = Date.now() + 60 * 60 * 1000;
-    const verifiedTmdbMovieIds = new Set(
-      Array.from(store.videosMap.values())
-        .filter(v => v && v.media_type === 'movie' && v.is_verified_playable !== false)
-        .map(v => Number(v.tmdb_id || 0))
-        .filter(Boolean)
-    );
-    store.comingSoon = (upcomingMovies.results || [])
-      .filter(r => {
-        if (!r || !r.poster_path || !r.release_date) return false;
-        if (verifiedTmdbMovieIds.has(Number(r.id))) return false;
-        const ts = Date.parse(`${r.release_date}T00:00:00`);
-        return Number.isFinite(ts) && ts > nowCutoffMs;
-      })
-      .slice(0, 14)
-      .map(r => ({
-        id: r.id,
-        title: r.title || 'Upcoming Release',
-        poster_url: IMG.poster(r.poster_path, 'w500'),
-        release_date: r.release_date,
-        description: r.overview || ''
-      }));
-
-    // Actors (do not inject unverified known_for titles into homepage verified grid)
-    [...(peopleP1.results || []), ...(peopleP2.results || [])].forEach(p => {
-      const aRow = tmdbPersonToActorRow(p);
-      if (aRow) upsertActor(store, aRow, p.known_for || [], false);
-    });
-
     store.initialized = true;
+    // Lazy-warm popular actors in background after primary catalog paints (never blocks homepage render!)
+    setTimeout(() => { ensurePopularActorsLoaded(store).catch(() => {}); }, 1200);
     return store;
   })();
 
@@ -207,23 +325,14 @@ window.__novaGetLiveStats = function() {
 // Quietly sync newly auto-uploaded verified titles & live server health from the database if the page stays open
 let livePollerStarted = false;
 window.__novaExpandCatalogInBackground = async function(onBatch) {
+  if (typeof onBatch === 'function') catalogRefreshCallbacks.add(onBatch);
   if (livePollerStarted) return;
   livePollerStarted = true;
   const store = await ensureCatalogInitialized();
 
   const pollOnce = async () => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-    try {
-      const r = await fetch('/api/verified-catalog', { cache: 'no-store' });
-      if (!r.ok) return;
-      const data = await r.json();
-      if (!data?.ok) return;
-      store.liveStats = data.stats || store.liveStats;
-      const changed = ingestVerifiedCatalogItems(store, data.items || []);
-      if (changed > 0 && typeof onBatch === 'function') {
-        onBatch(Array.from(store.videosMap.values()), Array.from(store.seasonsMap.values()).flat());
-      }
-    } catch {}
+    await refreshVerifiedCatalogFromServer(store);
   };
 
   setInterval(pollOnce, 3 * 60 * 1000);
@@ -354,13 +463,14 @@ class VirtualQueryBuilder {
 
     const store = await ensureCatalogInitialized();
 
-    // Dynamic hydration for direct /actor/:slug or ?id= actor profile visits
+    // Dynamic hydration for direct /actor/:slug, /actors directory, or ?id= actor profile visits
     if (this.table === 'nova_actors') {
       const eqId = this.filters.find(f => f.op === 'eq' && f.col === 'id');
       if (eqId) {
         await ensureActorHydrated(store, eqId.val);
       } else {
-        const m = (location.pathname || '').match(/^\/actor\/([^/]+)\/?$/i);
+        const curPath = location.pathname || '';
+        const m = curPath.match(/^\/actor\/([^/]+)\/?$/i);
         if (m) {
           const slug = decodeURIComponent(m[1]).toLowerCase();
           const knownId = lookupActorIdBySlug(slug);
@@ -373,8 +483,14 @@ class VirtualQueryBuilder {
               await ensureActorHydrated(store, pSearch.results[0].id);
             }
           }
+        } else if (/^\/actors(?:\.html)?\/?$/i.test(curPath)) {
+          await ensurePopularActorsLoaded(store);
         }
       }
+    }
+
+    if (this.table === 'nova_coming_soon') {
+      await ensureComingSoonLoaded(store);
     }
 
     if (this.table === 'nova_actor_movies') {

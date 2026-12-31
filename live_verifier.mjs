@@ -1144,12 +1144,31 @@ export function createLiveCatalogManager({ seedPath, runtimePath, tursoClient = 
     return true;
   };
 
+  // Keep in-memory catalog gently synced with Turso in the background so user requests never wait on remote DB RTT
+  if (turso.configured) {
+    const bgSyncTimer = setInterval(() => {
+      if (dbConnected) {
+        syncRecentTursoUpdates({ force: false }).catch(() => {});
+      }
+    }, 20 * 1000);
+    if (typeof bgSyncTimer.unref === 'function') bgSyncTimer.unref();
+  }
+
   return {
     turso,
     syncRecentTursoUpdates,
     async getCatalog() {
-      await Promise.all([ensureDbLoaded(), ensureHealthChecked()]);
-      await syncRecentTursoUpdates({ force: false });
+      if (!dbConnected && turso.configured) {
+        await Promise.race([
+          ensureDbLoaded().catch(() => {}),
+          new Promise((r) => setTimeout(r, 2500))
+        ]);
+      } else {
+        ensureDbLoaded().catch(() => {});
+      }
+      // Non-blocking SWR refresh so /api/verified-catalog serves from RAM in <5ms
+      syncRecentTursoUpdates({ force: false }).catch(() => {});
+      ensureHealthChecked().catch(() => {});
       const items = Array.from(verifiedMap.values()).map(item => ({
         ...item,
         is_temporarily_down: isItemTemporarilyDown(item)
@@ -1165,12 +1184,24 @@ export function createLiveCatalogManager({ seedPath, runtimePath, tursoClient = 
     refreshProviderHealth,
     verifyTitleLivePlayable,
     async getStats() {
-      await Promise.all([ensureDbLoaded(), ensureHealthChecked()]);
-      await syncRecentTursoUpdates({ force: false });
+      if (!dbConnected && turso.configured) {
+        await Promise.race([
+          ensureDbLoaded().catch(() => {}),
+          new Promise((r) => setTimeout(r, 2500))
+        ]);
+      }
+      syncRecentTursoUpdates({ force: false }).catch(() => {});
+      ensureHealthChecked().catch(() => {});
       return getStats();
     },
     async getItemHint(mediaType, id) {
-      await Promise.all([ensureDbLoaded(), ensureHealthChecked()]);
+      if (!dbConnected && turso.configured) {
+        await Promise.race([
+          ensureDbLoaded().catch(() => {}),
+          new Promise((r) => setTimeout(r, 1200))
+        ]);
+      }
+      ensureHealthChecked().catch(() => {});
       const mType = mediaType === 'tv' ? 'tv' : 'movie';
       const item = verifiedMap.get(keyOf(mType, id));
       if (!item) {
