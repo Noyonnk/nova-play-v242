@@ -1,5 +1,41 @@
-// NOVA PLAY — Global maintenance protection for every public page.
+// NOVA PLAY — Global maintenance protection & mobile viewport zoom lock for every public page.
 import { supabase } from './supabase.js?v=v275';
+
+// Lock accidental pinch-to-zoom and double-tap zoom on mobile (iOS Safari/Orion ignores user-scalable=no)
+(function installMobileZoomLock() {
+  if (typeof window === 'undefined' || window.__novaZoomLockInstalled) return;
+  window.__novaZoomLockInstalled = true;
+
+  const prevent = (e) => {
+    if (e && e.cancelable) e.preventDefault();
+  };
+  document.addEventListener('gesturestart', prevent, { passive: false });
+  document.addEventListener('gesturechange', prevent, { passive: false });
+  document.addEventListener('gestureend', prevent, { passive: false });
+
+  // Prevent two-finger pinch zoom on touch browsers
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches && e.touches.length > 1 && e.cancelable) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  // Prevent rapid double-tap zoom outside the video player (preserves player double-tap +/-10s seek)
+  let lastTouchEndTs = 0;
+  document.addEventListener('touchend', (e) => {
+    if (e.touches && e.touches.length > 0) return;
+    const t = e.target;
+    if (t && t.closest && t.closest('video, input, textarea, select, .nova-player-stage, #novaCustomPlayer, #preview-player, #livePlayerStage, #customPlayerContainer')) {
+      lastTouchEndTs = 0;
+      return;
+    }
+    const now = Date.now();
+    if (now - lastTouchEndTs > 0 && now - lastTouchEndTs <= 300) {
+      if (e.cancelable) e.preventDefault();
+    }
+    lastTouchEndTs = now;
+  }, { passive: false });
+})();
 
 const ADMIN_EMAILS = ['noyon.me2022@gmail.com', 'eth.noyon@gmail.com'];
 const SETTINGS_KEY = 'nova_global_maintenance_checked';

@@ -2,7 +2,7 @@
 <html class="dark" lang="en">
 <head>
   <meta charset="utf-8">
-  <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0a0a0a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -106,7 +106,7 @@
   <!-- Material Symbols Outlined -->
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL@24,400,0..1&amp;display=swap" rel="stylesheet">
   <!-- Tailwind CSS -->
-  <link rel="stylesheet" href="assets/tailwind.min.css?v=v275">
+  <link rel="stylesheet" href="assets/tailwind.min.css?v=v276">
   <style>
     [hidden] { display: none !important; }
     .material-symbols-outlined {
@@ -712,14 +712,14 @@
     try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   }
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js?v=v275').then(r => r.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./service-worker.js?v=v276').then(r => r.update().catch(() => {})).catch(() => {});
   }
   if ('caches' in window) {
-    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v275')) caches.delete(k); }));
+    caches.keys().then(keys => keys.forEach(k => { if (!k.includes('v276')) caches.delete(k); }));
   }
 </script>
 <script type="module" src="assets/app.js?v=v275"></script>
-<script type="module" src="assets/maintenance.js?v=v275"></script>
+<script type="module" src="assets/maintenance.js?v=v276"></script>
 <script>
   // Self-healing watchdog: if a transient mobile/network drop aborts app.js module load, retry once cleanly
   setTimeout(function() {
